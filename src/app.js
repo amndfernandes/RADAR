@@ -116,7 +116,9 @@ try { const raw = localStorage.getItem(KEY); S = raw ? JSON.parse(raw) : null; }
 if(!S || !S.app) S = estadoInicial();
 S.clock = Date.now(); S.app.banner = null; S.app.erro = null;
 // Dados da conta vêm do banco; nunca confiar no que ficou salvo no navegador
-S.conta = null; S.metas = []; S.alerts = []; S.follows = []; S.notifs = [];
+S.offers = []; S.conta = null; S.metas = []; S.alerts = []; S.follows = []; S.notifs = [];
+// Garante campos novos em estados salvos por versões antigas
+S = Object.assign(estadoInicial(), S, {app: Object.assign(estadoInicial().app, S.app), profile: Object.assign(estadoInicial().profile, S.profile||{})});
 if(['conta','resumo','alerta'].includes(S.app.screen)) S.app.screen = 'main';
 // Tela do dia: uma vez por dia, na primeira abertura
 if(S.app.screen!=='splash' && S.app.diaVisto!==fData(S.clock)){ S.app.diaVisto=fData(S.clock); S.app.screen='dia'; }
@@ -585,7 +587,19 @@ function renderApp(){
 function render(){
   S.clock = Date.now();
   const pb=document.getElementById('pbody'); const scrollApp = pb ? pb.scrollTop : 0; const telaAntes = render._tela;
-  document.getElementById('screen').innerHTML = renderApp();
+  let html;
+  try { html = renderApp(); }
+  catch(err){
+    // Rede de segurança: se algo salvo no aparelho quebrar a tela, recomeça do zero em vez de ficar branco
+    console.error(err);
+    if(render._recomecou) throw err;
+    render._recomecou = true;
+    const {offers, conta, metas, alerts, follows, notifs, refData} = S;
+    S = Object.assign(estadoInicial(), {offers, conta, metas, alerts, follows, notifs, refData});
+    S.app.screen = 'main'; S.profile.explorando = true;
+    html = renderApp();
+  }
+  document.getElementById('screen').innerHTML = html;
   const tela = S.app.screen+'|'+S.app.tab+'|'+S.app.offerId+'|'+S.app.step;
   const pb2=document.getElementById('pbody'); if(pb2 && tela===telaAntes) pb2.scrollTop=scrollApp;
   if(S.app.rolarSim){ S.app.rolarSim=false; const si=document.getElementById('s-ini'); if(si){ const bl=si.closest('.bloco'); if(pb2&&bl) pb2.scrollTop=Math.max(0,bl.offsetTop-80); try{ si.focus({preventScroll:true}); }catch(e){} } }
