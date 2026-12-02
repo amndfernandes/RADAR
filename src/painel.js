@@ -91,17 +91,30 @@ function linhaAchado(a) {
 }
 function campoHtml([k, rot, tipo, extra], v) {
   const id = 'f-' + k;
+  if (S.edit && listaConf(S.edit.falta).some(x => x.campo === k)) rot = '<span class="tag-falta">Falta conferir</span> ' + rot;
   if (tipo === 'bool') return '<label class="sw-row" style="padding:6px 0"><span>' + rot + '</span><input type="checkbox" id="' + id + '"' + (v ? ' checked' : '') + '></label>';
   if (tipo === 'select') return '<div class="campo"><label for="' + id + '">' + rot + '</label><select class="sel" id="' + id + '">' + extra.map(([ov, ol]) => '<option value="' + ov + '"' + (v === ov ? ' selected' : '') + '>' + ol + '</option>').join('') + '</select></div>';
   const t = tipo === 'date' ? 'date' : 'text', im = tipo === 'num' || tipo === 'int' ? ' inputmode="decimal"' : '';
   const val = v == null ? '' : (tipo === 'num' ? String(v).replace('.', ',') : v);
   return '<div class="campo"><label for="' + id + '">' + rot + (OBRIG.includes(k) ? ' *' : '') + '</label><input class="txt" id="' + id + '" type="' + t + '"' + im + ' value="' + esc(val) + '"' + (extra && typeof extra === 'string' ? ' placeholder="' + esc(extra) + '"' : '') + '></div>';
 }
+const rotulo = k => { const c = CAMPOS.find(x => x[0] === k); return c ? c[1].replace(/\s*\(.*\)$/, '') : k; };
+const listaConf = l => (Array.isArray(l) ? l : []).filter(Boolean).map(x => typeof x === 'string' ? { campo: x } : x);
+function notaHtml(e) {
+  const ok = listaConf(e.confirmado), falta = listaConf(e.falta);
+  if (!e.nota && !ok.length && !falta.length) return '';
+  const li = (x, extra) => '<li><b>' + esc(rotulo(x.campo)) + '</b>' + (extra ? ' · ' + esc(extra) : '') + '</li>';
+  return '<div class="confirma nota-pesq"><b>Nota da pesquisa</b>' +
+    (falta.length ? '<div class="np-bloco np-falta"><span class="np-tit">! Falta conferir</span><ul>' + falta.map(x => li(x, x.motivo)).join('') + '</ul></div>' : '') +
+    (ok.length ? '<div class="np-bloco np-ok"><span class="np-tit">✓ Confirmado</span><ul>' + ok.map(x => li(x, x.fonte)).join('') + '</ul></div>' : '') +
+    (e.nota ? (ok.length || falta.length ? '<span class="np-tit" style="margin-top:4px">Observação</span>' : '') + '<span style="font-size:13px">' + esc(e.nota) + '</span>' : '') +
+    (e.dados.fonte_url ? '<a href="' + esc(e.dados.fonte_url) + '" target="_blank" rel="noopener" style="font-size:13px">Abrir a fonte oficial ↗</a>' : '') + '</div>';
+}
 function telaFicha() {
   const e = S.edit, d = e.dados;
   const titulo = e.ofertaId ? 'Editar oferta publicada' : e.achadoId ? 'Revisar achado da pesquisa' : 'Nova oferta';
   return '<div class="p-card ficha"><div class="tit"><h3>' + titulo + '</h3><button class="btn-txt" data-a="fechar">Fechar</button></div>' +
-    (e.nota ? '<div class="confirma" style="background:var(--lilas)"><b>Nota da pesquisa</b><span style="font-size:13px">' + esc(e.nota) + '</span>' + (e.dados.fonte_url ? '<a href="' + esc(e.dados.fonte_url) + '" target="_blank" rel="noopener" style="font-size:13px">Abrir a fonte oficial ↗</a>' : '') + '</div>' : '') +
+    notaHtml(e) +
     (e.ofertaId ? '<p class="nota">Ao publicar, as mudanças nos números aparecem no app como “Mudou” e quem segue ou tem alerta recebe aviso. Correções de texto não geram aviso.</p>' : '<p class="nota">Confira tudo na fonte oficial antes de publicar. Campos com * são obrigatórios.</p>') +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 14px">' + CAMPOS.map(c => campoHtml(c, d[c[0]])).join('') + '</div>' +
     (S.erro ? '<p class="erro-msg">' + esc(S.erro) + '</p>' : '') +
@@ -197,7 +210,7 @@ document.addEventListener('click', async ev => {
     case 'aba': S.aba = b.dataset.v; S.edit = null; break;
     case 'nova': S.edit = { dados: { tipo: 'caixinha', indexador: 'CDI', pct: 100, carencia_dias: 0, isento_ir: false, so_no_vencimento: false } }; break;
     case 'editar': { const o = S.ofertas.find(x => x.id === id); S.edit = { ofertaId: id, dados: { ...o } }; break; }
-    case 'abrir-achado': { const x = S.achados.find(y => y.id === id); S.edit = { achadoId: ['pendente', 'novo'].includes(x.situacao) ? id : null, nota: x.dados?.observacao, ofertaId: x.oferta_id && x.situacao !== 'rejeitado' ? x.oferta_id : null, dados: { ...x.dados }, motivo: x.motivo }; if (x.situacao === 'publicado') { const o = S.ofertas.find(y => y.id === x.oferta_id); if (o) S.edit.dados = { ...o }; } break; }
+    case 'abrir-achado': { const x = S.achados.find(y => y.id === id); S.edit = { achadoId: ['pendente', 'novo'].includes(x.situacao) ? id : null, nota: x.dados?.observacao, confirmado: x.dados?.confirmado, falta: x.dados?.falta_conferir, ofertaId: x.oferta_id && x.situacao !== 'rejeitado' ? x.oferta_id : null, dados: { ...x.dados }, motivo: x.motivo }; if (x.situacao === 'publicado') { const o = S.ofertas.find(y => y.id === x.oferta_id); if (o) S.edit.dados = { ...o }; } break; }
     case 'fechar': S.edit = null; break;
     case 'publicar': await publicar(); return;
     case 'pendente': S.edit.dados = lerFicha(); S.edit.acao = 'pendente'; break;
