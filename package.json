@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "dev:falso": "vite --mode falso",
+    "build:falso": "vite build --mode falso --outDir dist-falso"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.0"

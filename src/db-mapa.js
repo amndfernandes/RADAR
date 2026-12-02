@@ -1,0 +1,26 @@
+// Converte linhas do banco para o formato das telas.
+export const ms = t => (t ? new Date(t).getTime() : null);
+export const n = v => (v == null ? null : Number(v));
+const dataBR = d => { const [a, m, dia] = d.split('-'); return dia + '/' + m + '/' + a; };
+
+export function ofertaParaTela(r, mudancas = []) {
+  const hoje = Date.now();
+  const venc = r.vencimento ? new Date(r.vencimento + 'T12:00:00-03:00').getTime() : null;
+  const diasVenc = venc ? Math.max(0, Math.ceil((venc - hoje) / 864e5)) : 0;
+  const lock = r.so_no_vencimento && venc;
+  return {
+    id: r.id, inst: r.instituicao, nome: r.nome, tipo: r.tipo, tipoLabel: r.tipo_label || undefined,
+    min: n(r.minimo), pct: n(r.pct), pctDepois: n(r.pct_depois), promoMeses: r.promo_meses,
+    base: r.indexador, taxaFixa: n(r.taxa_fixa), isentoIR: r.isento_ir, indexador: r.indexador_texto || r.indexador,
+    lockMeses: lock ? Math.max(1, Math.ceil(diasVenc / 30)) : 0,
+    carenciaDias: lock ? diasVenc : r.carencia_dias,
+    creditoDias: r.credito_dias,
+    pedir: lock ? 'Só no vencimento (' + dataBR(r.vencimento) + ')' : (r.pedir_texto || ''),
+    creditoTexto: r.credito_texto || '',
+    protecao: r.protecao || '', condicoes: r.condicoes || '', validade: r.validade || '',
+    fonte: r.fonte_url, fonteNome: r.fonte_nome,
+    conferido: ms(r.conferido_em), publicado: ms(r.publicado_em), status: r.status,
+    changes: mudancas.map(c => ({ campo: c.campo, antes: c.antes, depois: c.depois })),
+  };
+}
+

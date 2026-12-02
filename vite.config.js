@@ -1,0 +1,11 @@
+import { defineConfig } from 'vite';
+import { resolve } from 'node:path';
+
+export default defineConfig(({ mode }) => ({
+  resolve: mode === 'falso' ? { alias: { './db.js': resolve(import.meta.dirname, 'tests/db-falso.js') } } : {},
+  build: {
+    rollupOptions: {
+      input: { app: resolve(import.meta.dirname, 'index.html') },
+    },
+  },
+}));

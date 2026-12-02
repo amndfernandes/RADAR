@@ -21,12 +21,14 @@ create table public.ofertas (
   tipo_label text,
   minimo numeric(12,2) not null,
   pct numeric(7,2) not null,             -- % do indexador
-  indexador text not null default 'CDI', -- CDI | Selic | IPCA | Pre
+  indexador text not null default 'CDI' check (indexador in ('CDI','Selic','Pre','IPCA')),
+  indexador_texto text,                  -- ex.: 'CDI (pós-fixado)'
   taxa_fixa numeric(7,3),                -- parte fixa (IPCA+ ou prefixado), % a.a.
   promo_meses int, pct_depois numeric(7,2),
   isento_ir boolean not null default false,
   carencia_dias int not null default 0,
   vencimento date,
+  so_no_vencimento boolean not null default false, -- resgate só no vencimento
   credito_dias int,                      -- null = não confirmado
   pedir_texto text, credito_texto text,
   protecao text, condicoes text, validade text,
@@ -129,7 +131,7 @@ create policy "achados: só curadoria" on public.achados for all using (public.e
 
 create policy "perfil: dono lê" on public.perfis for select using (id = auth.uid());
 create policy "perfil: dono altera" on public.perfis for update using (id = auth.uid())
-  with check (id = auth.uid() and curador = (select p.curador from public.perfis p where p.id = auth.uid()));
+  with check (id = auth.uid() and curador = public.eh_curador()); -- ninguém se promove a curador
 create policy "metas: dono" on public.metas for all using (usuario_id = auth.uid()) with check (usuario_id = auth.uid());
 create policy "alertas: dono" on public.alertas for all using (usuario_id = auth.uid()) with check (usuario_id = auth.uid());
 create policy "seguindo: dono" on public.seguindo for all using (usuario_id = auth.uid()) with check (usuario_id = auth.uid());

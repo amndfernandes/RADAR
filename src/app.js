@@ -1,0 +1,820 @@
+import * as db from './db.js';
+import './style.css';
+
+// ---------- Constantes e utilidades ----------
+let CDI = 14.65, SELIC = null, IPCA = null; // atualizados por carregarDados()
+const H = 3600e3, D = 24*H;
+const T0 = Date.UTC(2026,10,30,11,0); // 30/11/2026 08:00 em Brasília
+const KEY = 'radar-v1';
+const SEMANA = ['dom','seg','ter','qua','qui','sex','sáb'];
+const pad2 = n => String(n).padStart(2,'0');
+const brt = ms => new Date(ms - 3*H);
+const fHora = ms => { const d=brt(ms); return pad2(d.getUTCHours())+':'+pad2(d.getUTCMinutes()); };
+const fData = ms => { const d=brt(ms); return pad2(d.getUTCDate())+'/'+pad2(d.getUTCMonth()+1)+'/'+d.getUTCFullYear(); };
+const fDataHora = ms => fData(ms)+', '+fHora(ms);
+const fDia = ms => { const d=brt(ms); return SEMANA[d.getUTCDay()]+', '+pad2(d.getUTCDate())+'/'+pad2(d.getUTCMonth()+1); };
+const vencData = o => { const m=/(\d{2}\/\d{2}\/\d{4})/.exec(o.pedir||''); return m?m[1]:null; };
+const quandoSolicitar = o => {
+  const t=(o.pedir||'').trim();
+  if(o.lockMeses>0) return vencData(o) ? 'Somente no vencimento, em '+vencData(o) : 'Somente no vencimento';
+  if(/^qualquer dia e hora$/i.test(t)) return 'A qualquer momento';
+  if(/^qualquer dia útil/i.test(t)) return 'Em qualquer dia útil'+t.replace(/^qualquer dia útil/i,'');
+  const m=/^depois de (\d+) dias, em (.*)$/i.exec(t); if(m) return 'Após '+m[1]+' dias da aplicação, em '+m[2];
+  return t || (carencia(o)>0 ? 'Após '+carencia(o)+' dias da aplicação' : 'A qualquer momento');
+};
+const quandoRecebo = o => {
+  const t=(o.creditoTexto||'').trim();
+  if(o.creditoDias==null || !t) return 'Prazo ainda não confirmado';
+  return t.replace(/^Na hora, via Pix pra /i,'Imediatamente via Pix na ').replace(/^Na hora, na /i,'Imediatamente na ').replace(/^Na hora$/i,'Imediatamente')
+    .replace(/se pedir até/i,'se a solicitação for feita até').replace(/depois do pedido/i,'após a solicitação').replace(/depois do vencimento/i,'após o vencimento');
+};
+const resgateResumo = o => {
+  const cred = o.creditoDias==null ? 'prazo de crédito ainda não confirmado' : o.creditoDias===0 ? null : 'crédito em '+(o.creditoDias===1?'1 dia útil':o.creditoDias+' dias úteis');
+  if(o.lockMeses>0) return 'somente no vencimento'+(vencData(o)?', em '+vencData(o):'')+(cred?', com '+cred:'');
+  if(carencia(o)>0) return 'a partir de '+carencia(o)+' dias da aplicação'+(cred?', com '+cred:'');
+  return 'liquidez diária'+(cred?(o.creditoDias==null?'; ':', com ')+cred:'');
+};
+const quandoResgatePrazo = o => 'O resgate poderá ser solicitado '+(o.lockMeses>0?(vencData(o)?'no vencimento, em '+vencData(o):'no vencimento'):'após '+carencia(o)+' dias da aplicação')+'.';
+const simPessoal = () => !!S.conta && (!!ctxMeta() || !!S.simInformado);
+const temFGC = o => /^FGC:/.test(o.protecao||'');
+const conferidoTxt = ms => { const d=brt(ms); return pad2(d.getUTCDate())+'/'+pad2(d.getUTCMonth()+1)+' às '+d.getUTCHours()+'h'+(d.getUTCMinutes()?pad2(d.getUTCMinutes()):''); };
+const quando = (ms, agora) => { const a=brt(agora), d=brt(ms); return (a.getUTCDate()===d.getUTCDate() && a.getUTCMonth()===d.getUTCMonth()) ? 'hoje, '+fHora(ms) : fDia(ms)+', '+fHora(ms); };
+const brl = v => (v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const brl0 = v => 'R$ '+Math.round(v||0).toLocaleString('pt-BR');
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = s => { if(typeof s==='number') return s; s=String(s||'').replace(/[^\d,\.]/g,''); if(!s) return null; s=s.replace(/\./g,'').replace(',','.'); const n=parseFloat(s); return isNaN(n)?null:n; };
+const clone = o => JSON.parse(JSON.stringify(o));
+
+const INST = {
+  'Nuvem Bank':{cor:'#2F5FD0',s:'NB'}, 'Banco Ipê':{cor:'#8A5A00',s:'IP'}, 'Coop Cerrado':{cor:'#3F6A0C',s:'CC'},
+  'Banco Jabuticaba':{cor:'#5B2391',s:'BJ'}, 'Banco Pitanga':{cor:'#C0262D',s:'BP'}, 'Corretora Aurora':{cor:'#0B5E8E',s:'CA'},
+  'Fintech Faísca':{cor:'#9A6A00',s:'FF'}
+};
+const instInfo = n => INST[n] || {cor:'#145A43', s:(n||'?').split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()};
+
+const RENDAS = [
+  {id:'ate1500', label:'Até R$ 1.500', mid:1300},
+  {id:'1500a2000', label:'De R$ 1.500 a R$ 2.000', mid:1750},
+  {id:'2000a3000', label:'De R$ 2.000 a R$ 3.000', mid:2500},
+  {id:'3000a5000', label:'De R$ 3.000 a R$ 5.000', mid:4000},
+  {id:'mais5000', label:'Mais de R$ 5.000', mid:6000}
+];
+const OBJETIVOS = [
+  {id:'reserva', label:'Reserva para imprevistos', sug:3000},
+  {id:'viagem', label:'Viagem', sug:2000},
+  {id:'curso', label:'Curso ou faculdade', sug:1500},
+  {id:'celular', label:'Celular ou notebook', sug:2500},
+  {id:'casa', label:'Casa ou apartamento', sug:10000},
+  {id:'veiculo', label:'Carro ou moto', sug:8000},
+  {id:'outro', label:'Outro objetivo', sug:1000}
+];
+const PRECISA = [
+  {id:'qualquer', label:'Sim, pode surgir um imprevisto', sub:'Preciso que o dinheiro caia na conta até o dia seguinte.', credito:1},
+  {id:'dias', label:'Talvez, mas posso esperar alguns dias', sub:'Posso esperar até 5 dias úteis para receber o dinheiro.', credito:5},
+  {id:'fim', label:'Não, só vou usar quando atingir a meta', sub:'Posso deixar o dinheiro aplicado até lá.', credito:999}
+];
+const semMetaP = () => S.profile.objetivo==='semmeta';
+const precisaLabel = o => (semMetaP() && o.id==='fim') ? 'Não, posso deixar guardado por um bom tempo' : o.label;
+const precisaSub = o => (semMetaP() && o.id==='fim') ? 'Posso deixar o dinheiro aplicado por vários meses.' : o.sub;
+const CREDITO_OPC = [
+  {v:0, label:'No mesmo dia'}, {v:1, label:'Até 1 dia útil'}, {v:5, label:'Até 5 dias úteis'}, {v:999, label:'Sem preferência'}
+];
+const creditoTxtCurto = d => d==null ? 'não informado' : d===0 ? 'na hora' : d===1 ? 'em 1 dia útil' : 'em '+d+' dias úteis';
+const creditoMaxTxt = v => v===0 ? 'no mesmo dia do pedido' : v===1 ? 'em até 1 dia útil' : v===999 ? 'sem preferência' : 'em até '+v+' dias úteis';
+const TIPOS = [['caixinha','Caixinhas e cofrinhos'],['cdb','CDBs'],['tesouro','Tesouro Direto'],['lci','LCIs e LCAs']];
+const TIPO_CURTO = {caixinha:'Caixinha', cdb:'CDB', tesouro:'Tesouro Direto', lci:'LCI/LCA'};
+const tipoLabel = o => o.tipoLabel || TIPO_CURTO[o.tipo] || 'Renda fixa';
+const carencia = o => o.carenciaDias!=null ? o.carenciaDias : (o.lockMeses||0)*30;
+const CARENCIA_OPC = [{v:0,label:'A qualquer momento'},{v:90,label:'Em até 3 meses'},{v:365,label:'Em até 1 ano'},{v:99999,label:'Sem preferência'}];
+const carenciaTxt = d => d<=0 ? 'a qualquer momento' : d<60 ? 'depois de '+d+' dias' : d<360 ? 'depois de '+Math.round(d/30)+' meses' : d<=370 ? 'depois de 1 ano' : 'depois de '+Math.round(d/365)+' anos';
+const PRAZO_OPC = [['d1','Até 1 dia útil'],['d5','Até 5 dias úteis'],['m3','Em até 3 meses'],['y1','Em até 1 ano'],['any','Sem preferência']];
+const prazoMaxTxt = v => ({d1:'em até 1 dia útil',d5:'em até 5 dias úteis',m3:'em até 3 meses',y1:'em até 1 ano'})[v] || 'sem preferência';
+const tempoTotal = o => o.creditoDias==null ? Infinity : carencia(o) + o.creditoDias;
+const bateprazo = (o,v) => { const c=carencia(o), t=tempoTotal(o);
+  if(v==='d1') return c===0 && o.creditoDias!=null && o.creditoDias<=1;
+  if(v==='d5') return c===0 && o.creditoDias!=null && o.creditoDias<=5;
+  if(v==='m3') return t<=90; if(v==='y1') return t<=365; return true; };
+const prazoMinimo = o => (PRAZO_OPC.find(([v])=>v!=='any' && bateprazo(o,v))||['any'])[0];
+const tempoTotalTxt = o => { const c=carencia(o), d=o.creditoDias; if(d==null) return 'prazo pra cair na conta não informado';
+  if(c===0) return 'dinheiro na conta '+creditoTxtCurto(d)+' depois do pedido';
+  return 'dinheiro disponível '+carenciaTxt(c)+' + '+(d===0?'na hora':d===1?'1 dia útil':d+' dias úteis'); };
+const carenciaMaxTxt = v => v===0 ? 'a qualquer momento' : v===90 ? 'em até 3 meses' : v===365 ? 'em até 1 ano' : 'sem preferência';
+const baseTxt = o => o.base==='Selic' ? 'da Selic' : 'do CDI';
+const taxaTxt = o => o.base==='Pre' ? (o.taxaFixa||0).toLocaleString('pt-BR')+'% ao ano (prefixado)' : o.base==='IPCA' ? 'IPCA + '+(o.taxaFixa||0).toLocaleString('pt-BR')+'% ao ano' : o.base==='Selic' ? 'Selic'+(o.taxaFixa?' + '+o.taxaFixa.toLocaleString('pt-BR')+'%':'') : o.pct+'% '+baseTxt(o);
+
+function estadoInicial(){
+  return {
+    clock:Date.now(),
+    app:{screen:'splash', step:0, tab:'radar', offerId:null, prazo:null, filtro:'tudo', banner:null, erro:null, draft:null, voltarPara:null, editRetorno:false},
+    profile:{done:false, explorando:false, nome:'', objetivo:null, metaValor:null, metaMeses:null, guardaAgora:null, guardaMes:null, precisa:null, renda:undefined},
+    offers:[], follows:[], alerts:[], notifs:[], metas:[], sim:{ini:0, men:100}, conta:null, refData:null
+  };
+}
+
+let S;
+try { const raw = localStorage.getItem(KEY); S = raw ? JSON.parse(raw) : null; } catch(e){ S = null; }
+if(!S || !S.app) S = estadoInicial();
+S.clock = Date.now(); S.app.banner = null; S.app.erro = null;
+// Dados da conta vêm do banco; nunca confiar no que ficou salvo no navegador
+S.conta = null; S.metas = []; S.alerts = []; S.follows = []; S.notifs = [];
+if(['conta','resumo','alerta'].includes(S.app.screen)) S.app.screen = 'main';
+// Tela do dia: uma vez por dia, na primeira abertura
+if(S.app.screen!=='splash' && S.app.diaVisto!==fData(S.clock)){ S.app.diaVisto=fData(S.clock); S.app.screen='dia'; }
+function salvar(){ try{ const {offers, metas, alerts, follows, notifs, conta, ...resto} = S; localStorage.setItem(KEY, JSON.stringify(resto)); }catch(e){} }
+
+// ---------- Cálculos ----------
+function taxaAnual(o, m){
+  const pct = (o.promoMeses && m >= o.promoMeses && o.pctDepois!=null) ? o.pctDepois : o.pct;
+  if(o.base==='Pre') return o.taxaFixa||0;
+  if(o.base==='IPCA') return ((1+(IPCA||0)/100)*(1+(o.taxaFixa||0)/100)-1)*100;
+  if(o.base==='Selic') return (SELIC||CDI)*pct/100 + (o.taxaFixa||0);
+  return CDI*pct/100;
+}
+function taxaMes(o, m){ return Math.pow(1 + taxaAnual(o,m)/100, 1/12) - 1; }
+function aliqIR(dias){ return dias<=180 ? .225 : dias<=360 ? .20 : dias<=720 ? .175 : .15; }
+// Aporte mensal no começo de cada mês, inclusive o primeiro. O dinheiro só entra na aplicação
+// sempre que o acumulado alcança o aporte mínimo (vale pra cada nova aplicação).
+function projetar(o, ini, men, meses){
+  let invest=0, bruto=0, ir=0, pend=0, inicio=null;
+  const aportes=[[0,ini+men]]; for(let k=1;k<meses;k++) aportes.push([k,men]);
+  for(const [k,c] of aportes){
+    pend+=c||0;
+    if(!(pend>0 && pend>=(o.min||0))) continue; // cada aplicação precisa alcançar o mínimo
+    if(inicio===null) inicio=k;
+    let v=pend; for(let m=k;m<meses;m++) v*=1+taxaMes(o,m); const g=v-pend; if(!o.isentoIR) ir+=g*aliqIR((meses-k)*30); bruto+=v; invest+=pend; pend=0;
+  }
+  return {invest, ir, final:bruto-ir+pend, rend:bruto-ir-invest, inicio, parado:pend};
+}
+const mesOrdinal = k => (k+1)+'º mês';
+// Situação da oferta no prazo de comparação
+function situacao(o, meses){
+  const sim=simBase();
+  const prim = o.lockMeses>0 ? o.lockMeses*30 : carencia(o);
+  if(meses*30 < prim){
+    const m = Math.ceil(prim/30);
+    return {ok:false, motivo:'prazo', frase: o.lockMeses>0 ? 'Resgate só no vencimento, em '+mesesTxt(o.lockMeses) : 'Resgate só depois de '+mesesTxt(m),
+      sub:'Não dá pra comparar em '+mesesTxt(meses)+'. Escolha um prazo de '+mesesTxt(m)+' ou mais pra ver a estimativa.'};
+  }
+  const pj=projetar(o, sim.ini, sim.men, meses);
+  if(pj.inicio===null){
+    let k=0, acc=sim.ini+sim.men; while(acc<o.min && k<600 && sim.men>0){ k++; acc+=sim.men; }
+    return {ok:false, motivo:'minimo', frase:'Pede '+brl0(o.min)+' pra começar',
+      sub: sim.men>0 ? 'Guardando '+brl0(sim.men)+' por mês, você junta o mínimo só no '+mesOrdinal(k)+', depois do prazo de '+mesesTxt(meses)+'.' : 'Com o valor simulado, você não chega ao mínimo.'};
+  }
+  return {ok:true, pj, inicio:pj.inicio};
+}
+function ctxMeta(){ return S.app.contexto ? S.metas.find(m=>m.id===S.app.contexto) || null : null; }
+function metaComoP(m){ return {done:true, objetivo:m.objetivo, metaValor:m.metaValor, metaMeses:m.metaMeses, guardaAgora:m.guardado, guardaMes:m.guardaMes, precisa:m.precisa, renda:S.profile.renda}; }
+function ctxP(){ const m=ctxMeta(); return m ? metaComoP(m) : {done:false, renda:S.profile.renda}; }
+function simBase(){
+  const m=ctxMeta();
+  let ini = m ? (m.guardado||0) : (S.sim.ini||0), men = m ? (m.guardaMes||0) : (S.sim.men||0);
+  if(!ini && !men) ini = 100;
+  return {ini, men, real: !!m};
+}
+function prazoAtual(){ const m=ctxMeta(); return S.app.prazo || (m&&m.metaMeses) || 12; }
+function prazoChips(){ const m=ctxMeta(); const set=new Set([3,6,12,24]); if(m&&m.metaMeses) set.add(m.metaMeses); return [...set].sort((a,b)=>a-b); }
+const mesesTxt = m => m===1 ? '1 mês' : m+' meses';
+const rendaMid = () => { const r=RENDAS.find(x=>x.id===S.profile.renda); return r ? r.mid : null; };
+
+function avaliar(o){
+  const p=ctxP(), sim=simBase(), meses=prazoAtual();
+  const itens=[]; let cabe=true, aviso=null;
+  const pr = p.done ? PRECISA.find(x=>x.id===p.precisa) : null;
+  // 1) valor mínimo
+  if(!p.done) itens.push({t:'in', txt:'Valor mínimo para começar: '+brl(o.min)+'.'});
+  else {
+    const capacidade = Math.max(p.guardaAgora||0, p.guardaMes||0);
+    if(o.min <= capacidade) itens.push({t:'ok', txt:'Valor mínimo para começar: '+brl(o.min)+'.'});
+    else { cabe=false; const m = p.guardaMes ? Math.ceil(o.min/p.guardaMes) : null;
+      itens.push({t:'at', txt:'Valor mínimo para começar: '+brl(o.min)+'. '+(m?'Com '+brl0(p.guardaMes)+' por mês, você junta esse valor em '+mesesTxt(m)+'.':'Acima do valor que você informou.')}); }
+  }
+  // 2) resgate
+  let rt='in', extra='';
+  if(pr){
+    if(o.lockMeses>0){
+      if(p.precisa==='fim' && (semMetaP() || o.lockMeses <= (p.metaMeses||0))) rt='ok';
+      else { rt='at'; cabe=false; extra=p.precisa==='fim' ? ' Isso é depois do prazo da sua meta.' : ' Você indicou que pode precisar antes.'; }
+    } else if(carencia(o)>0 && p.precisa!=='fim'){ rt='at'; cabe=false; extra=' Você indicou que pode precisar antes.'; }
+    else if(o.creditoDias==null) rt='at';
+    else if(o.creditoDias <= pr.credito) rt='ok';
+    else { rt='at'; cabe=false; extra=' Você indicou que precisa de um prazo menor.'; }
+  }
+  itens.push({t:rt, txt:'Resgate: '+resgateResumo(o)+'.'+extra});
+  // 3) meta
+  if(p.done && p.metaValor){
+    const mm = p.metaMeses || meses, st = situacao(o, mm);
+    if(st.ok){
+      const fin = st.pj.final, dif = Math.round(fin - p.metaValor);
+      const comp = dif===0 ? 'igual ao valor da sua meta' : 'cerca de '+brl0(Math.abs(dif))+(dif>0?' acima':' abaixo')+' da sua meta';
+      itens.push({t: dif>=0?'ok':'in', txt:'Sua meta: o saldo estimado em '+mesesTxt(mm)+' é de '+brl(fin)+', '+comp+'.'});
+    } else itens.push({t:'in', txt:'Sua meta: não dá para estimar o saldo em '+mesesTxt(mm)+'. '+st.frase+'.'});
+  }
+  // aviso de renda (só com meta, renda informada e acima de 20%)
+  const rm = p.done ? rendaMid() : null;
+  if(rm && p.guardaMes>0){ const pc = Math.round(p.guardaMes/rm*100); if(pc>20) aviso='Os '+brl0(p.guardaMes)+' por mês são cerca de '+pc+'% da sua renda mensal estimada.'; }
+  return {cabe: p.done ? cabe : null, itens, aviso};
+}
+
+function bateAlerta(a, o, kind){
+  if(!a.ativo) return false;
+  if(kind==='novo' && !a.novo) return false;
+  if(kind==='mudou' && !a.mudanca) return false;
+  if(a.tipos.length && !a.tipos.includes(o.tipo)) return false;
+  if(o.min > a.aporteMax) return false;
+  if(!bateprazo(o, a.prazoMax||'any')) return false;
+  return true;
+}
+function motivoAlerta(a, o){
+  const partes = ['aporte mínimo de '+brl(o.min)+' (seu limite: '+brl0(a.aporteMax)+')'];
+  partes.push(tempoTotalTxt(o)+((a.prazoMax||'any')!=='any'?' (você pediu '+prazoMaxTxt(a.prazoMax)+')':''));
+  if(a.tipos.length) partes.push('é '+tipoLabel(o)+', um dos tipos que você escolheu');
+  return 'Bateu com “'+a.nome+'”: '+partes.join(', ')+'.';
+}
+
+// ---------- Ícone ----------
+function icone(sz){
+  return '<svg width="'+sz+'" height="'+sz+'" viewBox="0 0 64 64" role="img" aria-label="Ícone RADAR"><rect width="64" height="64" rx="15" fill="#0B3B2C"/>'+
+    '<path d="M14 31a18 18 0 0 1 36 0" fill="none" stroke="#C8B8FA" stroke-width="3.5" stroke-linecap="round"/>'+
+    '<path d="M22 31a10 10 0 0 1 20 0" fill="none" stroke="#FF7A2F" stroke-width="3.5" stroke-linecap="round"/>'+
+    '<circle cx="32" cy="30" r="3.6" fill="#FFFFFF"/>'+
+    '<text x="32" y="52" text-anchor="middle" font-family="Bricolage Grotesque, Arial Black, sans-serif" font-weight="800" font-size="14.5" letter-spacing=".4" fill="#FFFFFF">RADAR</text></svg>';
+}
+const IC = {
+  radar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14a8 8 0 0 1 16 0"/><path d="M8 14a4 4 0 0 1 8 0"/><circle cx="12" cy="14" r="1.4" fill="currentColor"/></svg>',
+  seguindo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 4h12v16l-6-4-6 4z"/></svg>',
+  sino:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
+  voce:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  voltar:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>'
+};
+const logo = n => { const i=instInfo(n); return '<span class="logo" style="background:'+i.cor+'">'+esc(i.s)+'</span>'; };
+
+// ---------- APP: telas ----------
+const FRASES_DIA = [
+  ['Hoje eu aceito boas notícias.','Se vierem por Pix, melhor ainda.'],
+  ['Dinheiro parado também cansa.','Bora botar ele pra render.'],
+  ['Pouquinho todo mês','ainda é bem mais que nada.'],
+  ['Juros compostos: a fofoca boa','que cresce sozinha.'],
+  ['Hoje o cofrinho acordou motivado.','E você?'],
+  ['Guardar R$ 20 também é plano.','Pequeno, mas é plano.'],
+  ['Sua meta mandou um oi.','Disse que tá com saudade.']
+];
+const fraseDoDia = () => FRASES_DIA[Math.max(0, Math.floor((S.clock - T0)/D)) % FRASES_DIA.length];
+const primeiroNome = () => S.conta ? S.conta.nome.trim().split(/\s+/)[0] : '';
+function telaDia(){
+  const f=fraseDoDia();
+  return '<div style="min-height:100%;background:var(--lilas);display:flex;flex-direction:column;justify-content:space-between;gap:20px;padding:24px 26px 30px">'+
+    '<h1 style="font-family:var(--f-disp);font-weight:800;font-size:20px;color:#4B3897;margin:4px 0 0">Um Oi do Radar</h1>'+
+    '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:28px"><div style="display:grid;place-items:center" aria-hidden="true"><svg viewBox="0 0 240 230" width="230" height="220">'+
+      '<circle cx="120" cy="118" r="96" fill="#DCD0FF"/>'+
+      '<g transform="rotate(-8 120 120)"><rect x="72" y="34" width="96" height="172" rx="18" fill="#0B3B2C"/><rect x="79" y="46" width="82" height="148" rx="11" fill="#FFFFFF"/><rect x="106" y="38" width="28" height="4" rx="2" fill="#2A5A4A"/>'+
+      '<rect x="84" y="118" width="72" height="9" rx="4.5" fill="#ECE5FF"/><rect x="84" y="134" width="52" height="9" rx="4.5" fill="#ECE5FF"/><rect x="84" y="150" width="62" height="9" rx="4.5" fill="#ECE5FF"/></g>'+
+      '<g><rect x="40" y="60" width="160" height="50" rx="14" fill="#FF7A2F"/><circle cx="64" cy="85" r="13" fill="#FFFFFF"/><path d="M58 85l4.5 4.5L71 80" fill="none" stroke="#0B3B2C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<rect x="84" y="74" width="80" height="8" rx="4" fill="#2A1203" opacity=".85"/><rect x="84" y="88" width="56" height="7" rx="3.5" fill="#2A1203" opacity=".45"/></g>'+
+      '<circle cx="196" cy="150" r="15" fill="#FFC94D" stroke="#0B3B2C" stroke-width="2.5"/><text x="196" y="156" text-anchor="middle" font-family="Bricolage Grotesque, Arial Black, sans-serif" font-weight="800" font-size="15" fill="#0B3B2C">$</text>'+
+      '<circle cx="46" cy="160" r="11" fill="#FFC94D" stroke="#0B3B2C" stroke-width="2.5"/><text x="46" y="165" text-anchor="middle" font-family="Bricolage Grotesque, Arial Black, sans-serif" font-weight="800" font-size="12" fill="#0B3B2C">$</text>'+
+      '<path d="M206 40l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#0B3B2C"/><path d="M30 110l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#FF7A2F"/><path d="M188 196l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#0B3B2C"/>'+
+    '</svg></div>'+
+    '<p class="frase-dia" style="font-family:var(--f-disp);font-weight:800;font-size:27px;line-height:1.15;color:var(--verde);text-wrap:balance">'+esc(f[0])+'<br><span style="color:#4B3897">'+esc(f[1])+'</span></p></div>'+
+    '<button class="btn btn-pri" data-a="dia-ok">Bora pro Radar</button></div>';
+}
+function telaConta(){
+  const m=S.app.authModo||'criar', F=S.app.authForm||{}, pend=S.app.authPend;
+  const motivo = !pend ? '' : pend.tipo==='meta' ? 'Pra salvar sua meta, crie uma conta. É rapidinho.' : pend.tipo==='seguir' ? 'Pra seguir essa oferta e receber avisos, crie uma conta.' : pend.tipo==='simular' ? 'Pra simular com os seus valores, crie uma conta. É rapidinho.' : 'Pra salvar seu alerta, crie uma conta.';
+  const campo=(id,lbl,k,tipo,ph,ac)=>'<div class="campo"><label for="'+id+'">'+lbl+'</label><input class="txt" id="'+id+'" type="'+tipo+'" autocomplete="'+ac+'" data-bind="app.authForm.'+k+'" value="'+esc(F[k]||'')+'" placeholder="'+ph+'"></div>';
+  if(m==='confirmar') return '<div class="ob"><div class="pad"><h2 class="pergunta">Confirme seu e-mail</h2>'+
+    '<p class="ajuda">Mandamos um link pra <b>'+esc(S.app.authEmail||'')+'</b>. Abra o e-mail, toque no link e volte aqui pra entrar.</p><p class="nota">Não chegou? Confira a caixa de spam ou promoções.</p></div>'+
+    '<div class="rodape-fixo"><button class="btn btn-pri" data-a="conta-modo" data-v="entrar">Já confirmei, quero entrar</button><button class="btn-txt" style="align-self:center" data-a="conta-voltar">Agora não</button></div></div>';
+  return '<div class="ob"><div class="pad">'+
+    '<h2 class="pergunta">'+(m==='criar'?'Criar conta':'Entrar')+'</h2>'+
+    '<p class="ajuda">'+(m==='criar' ? (motivo||'Com uma conta, suas metas, alertas e ofertas seguidas ficam salvos.') : (pend?'Entre pra continuar de onde parou.':'Entre com seu e-mail e senha.'))+'</p>'+
+    (m==='criar'?campo('c-nome','Nome','nome','text','Seu nome','name'):'')+
+    campo('c-email','E-mail','email','email','voce@exemplo.com','email')+
+    campo('c-senha','Senha','senha','password',m==='criar'?'Pelo menos 6 caracteres':'Sua senha',m==='criar'?'new-password':'current-password')+
+    (S.app.erro?'<p class="erro-msg" role="alert">'+esc(S.app.erro)+'</p>':'')+
+    (m==='criar'?'<p class="nota">Ao criar a conta, você concorda em receber avisos do Radar por e-mail. Dá pra pausar quando quiser.</p>':'')+
+    '</div><div class="rodape-fixo"><button class="btn btn-pri" data-a="'+(m==='criar'?'conta-criar':'conta-entrar')+'"'+(S.app.ocupado?' disabled':'')+'>'+(S.app.ocupado?'Um instante…':m==='criar'?'Criar conta':'Entrar')+'</button>'+
+    '<button class="btn btn-claro" data-a="conta-modo" data-v="'+(m==='criar'?'entrar':'criar')+'">'+(m==='criar'?'Já tenho conta':'Criar uma conta nova')+'</button><button class="btn-txt" style="align-self:center" data-a="conta-voltar">Agora não</button></div></div>';
+}
+function telaSplash(){
+  return '<div class="splash"><div>'+icone(72)+'<h1>Bem-vindo ao seu Radar</h1><p class="sub">Deu para separar uma parte do salário?</p><p class="sub" style="display:block;color:var(--laranja);font-weight:700;font-size:19px;margin-top:10px">Seu dinheiro pode render mais.</p><p class="sub">No Radar, você compara opções de renda fixa, simula com os seus valores e escolhe o que mais combina com você.</p></div>'+
+  '<div class="ondas" aria-hidden="true"><svg viewBox="0 0 300 200" width="100%" height="200"><g fill="none" stroke-width="2"><circle cx="150" cy="200" r="60" stroke="#FF7A2F"/><circle cx="150" cy="200" r="110" stroke="#C8B8FA" opacity=".7"/><circle cx="150" cy="200" r="160" stroke="#C8B8FA" opacity=".35"/></g><circle cx="98" cy="128" r="6" fill="#FF7A2F"/><circle cx="214" cy="104" r="5" fill="#C8B8FA"/><circle cx="182" cy="160" r="4" fill="#FFFFFF"/></svg></div>'+
+  '<div class="stack"><button class="btn btn-pri" data-a="explorar">Explorar o Radar</button><p style="text-align:center;font-size:11.5px;color:#9FC2B2">Versão de teste</p></div></div>';
+}
+const btnVoltar = () => '';
+const cabTab = (h2, sub) => '<div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:10px">'+btnVoltar()+'<div class="sec-h" style="min-width:0">'+h2+(sub||'')+'</div></div>';
+function telaIntro(){
+  return '<div class="splash intro"><div><h1>Como o Radar te ajuda</h1></div>'+
+  '<div class="stack">'+
+   '<div class="intro-item"><span class="ic">1</span><div><b>Descubra novidades</b><span>Acompanhe lançamentos de renda fixa e mudanças nas taxas e condições.</span></div></div>'+
+   '<div class="intro-item"><span class="ic">2</span><div><b>Quanto eu preciso para começar?</b><span>Veja o valor mínimo para investir e quanto seu dinheiro pode render em reais.</span></div></div>'+
+   '<div class="intro-item"><span class="ic">3</span><div><b>Prazo de resgate</b><span>Confira quando o resgate pode ser feito e em quanto tempo o valor estará disponível na sua conta.</span></div></div>'+
+  '</div><div class="stack"><button class="btn btn-pri" data-a="ob-start">Montar meu Radar</button><button class="btn btn-sec" style="color:#fff" data-a="explorar">Explorar primeiro</button></div></div>';
+}
+function obShell(step, total, corpo, rodape){
+  return '<div class="ob"><div class="pad"><div class="ob-top"><button class="voltar" data-a="ob-back" aria-label="Voltar">'+IC.voltar+'</button><div class="dots">'+
+    Array.from({length:total},(_,i)=>'<i class="'+(i<=step?'on':'')+'"></i>').join('')+'</div></div>'+corpo+
+    (S.app.erro?'<p class="erro-msg" role="alert">'+esc(S.app.erro)+'</p>':'')+'</div><div class="rodape-fixo">'+rodape+'</div></div>';
+}
+function moneyInput(id, path, val, ph){
+  return '<div class="money"><span>R$</span><input id="'+id+'" inputmode="decimal" autocomplete="off" data-bind="'+path+'" data-num="1" value="'+(val!=null?esc(String(val).replace('.',',')):'')+'" placeholder="'+(ph||'0')+'"></div>';
+}
+function telaOnboarding(){
+  const p=S.profile, st=S.app.step, total=S.app.obTemRenda?5:4;
+  const cont = (lbl) => '<button class="btn btn-pri" data-a="ob-next">'+(lbl||'Continuar')+'</button>';
+  if(st===0){
+    return obShell(0,total,
+      '<h2 class="pergunta">Bora começar pela sua meta</h2>'+
+      '<div class="campo"><span class="lbl">Qual é o seu objetivo?</span><div class="chips" style="display:grid;grid-template-columns:1fr 1fr">'+OBJETIVOS.map(o=>'<button class="chip" style="border-radius:14px;text-align:left;line-height:1.25" aria-pressed="'+(p.objetivo===o.id)+'" data-a="set-obj" data-v="'+o.id+'">'+o.label+'</button>').join('')+'</div></div>'+
+      (p.objetivo==='semmeta'
+        ? '<p class="dica">Tudo bem, muita gente começa assim. Você pode explorar as ofertas e definir uma meta depois, no seu perfil.</p>'
+        : '<div class="campo"><label for="i-meta">Qual valor você quer alcançar?</label>'+moneyInput('i-meta','profile.metaValor',p.metaValor,'2.000')+'</div>')+
+      (p.objetivo==='outro'?'<div class="campo"><label for="i-meta-nome">Qual é a meta?</label><input class="txt" id="i-meta-nome" data-bind="profile.metaNome" value="'+esc(p.metaNome||'')+'" placeholder="Ex.: Show em São Paulo"></div>':'')+
+      (S.app.obPedeNome?'<div class="campo"><label for="i-nome">Como posso te chamar? <span style="font-weight:500;color:var(--tinta-2)">(opcional)</span></label><input class="txt" id="i-nome" data-bind="profile.nome" value="'+esc(p.nome||'')+'" placeholder="Seu nome ou apelido"></div>':''),
+      cont());
+  }
+  if(st===1){
+    const opts=[3,6,12,18,24];
+    const porMes = p.metaValor && p.metaMeses ? brl0(p.metaValor/p.metaMeses) : null;
+    return obShell(1,total,
+      '<h2 class="pergunta">Em quanto tempo quer chegar nos '+brl0(p.metaValor)+'?</h2>'+
+      '<div class="chips">'+opts.map(m=>'<button class="chip" aria-pressed="'+(p.metaMeses===m)+'" data-a="set-prazo-meta" data-v="'+m+'">'+mesesTxt(m)+'</button>').join('')+'</div>'+
+      '<div class="campo"><label for="i-prazo">Outro prazo</label><div class="money" style="max-width:200px"><input id="i-prazo" inputmode="numeric" autocomplete="off" data-bind="profile.metaMeses" data-num="1" value="'+(p.metaMeses && !opts.includes(p.metaMeses)?p.metaMeses:'')+'" placeholder="Ex.: 5"><span>meses</span></div></div>'+
+      (porMes?'<p class="dica">Sem contar o rendimento, dá uns <b>'+porMes+' por mês</b>. Na próxima tela, a gente vê quanto dá pra guardar por mês pra chegar lá.</p>':'<p class="ajuda">Não precisa ser exato. Dá pra mudar depois.</p>'),
+      cont());
+  }
+  if(st===2){
+    return obShell(2,total,
+      '<h2 class="pergunta">Quanto dá pra guardar por mês, sem apertar?</h2><p class="ajuda">Pode ser uma estimativa. Você pode ajustar depois.</p>'+
+      '<div class="campo"><label for="i-mes">Valor mensal</label>'+moneyInput('i-mes','profile.guardaMes',p.guardaMes,'0')+'<div class="chips">'+[50,200,500,1000].map(v=>'<button class="chip sm" aria-pressed="'+(p.guardaMes===v)+'" data-a="set-num" data-k="guardaMes" data-v="'+v+'">'+brl0(v)+'</button>').join('')+'</div></div>'+
+      '<div class="campo"><label for="i-agora">'+(p.objetivo==='semmeta'?'Quanto você já tem guardado?':'Quanto você já guardou para essa meta?')+' <span style="font-weight:500;color:var(--tinta-2)">(opcional)</span></label>'+moneyInput('i-agora','profile.guardaAgora',p.guardaAgora||null,'0')+
+      '</div>',
+      cont());
+  }
+  if(st===3){
+    return obShell(3,total,
+      '<h2 class="pergunta">'+(semMetaP()?'Talvez você precise desse dinheiro de repente?':'Talvez você precise desse dinheiro antes de atingir a meta?')+'</h2><p class="ajuda">Sua resposta ajuda o Radar a mostrar primeiro as opções com um prazo de resgate que funciona pra você.</p>'+
+      '<div class="stack">'+PRECISA.map(o=>'<button class="opcao" aria-pressed="'+(p.precisa===o.id)+'" data-a="set-precisa" data-v="'+o.id+'"><span class="radio"></span><span><b>'+precisaLabel(o)+'</b><span>'+precisaSub(o)+'</span></span></button>').join('')+'</div>',
+      cont());
+  }
+  if(st===4){
+    return obShell(4,total,
+      '<h2 class="pergunta">E quanto costuma entrar por mês?</h2><p class="ajuda">Se a sua renda varia, escolha a faixa que mais se aproxima de um mês normal pra você.</p>'+
+      '<div class="stack">'+RENDAS.map(o=>'<button class="opcao" aria-pressed="'+(p.renda===o.id)+'" data-a="set-renda" data-v="'+o.id+'"><span class="radio"></span><span><b>'+o.label+'</b></span></button>').join('')+'</div>',
+      cont()+'<button class="btn btn-claro" data-a="pular-renda">Prefiro não responder</button>');
+  }
+  return '';
+}
+function metaTxt(p, obj){ return p.objetivo==='semmeta' ? 'Ainda não tenho uma meta' : (obj?obj.label+' · ':'')+brl0(p.metaValor)+(p.metaMeses?' em '+mesesTxt(p.metaMeses):''); }
+const fmtR = v => Number.isInteger(Math.round(v*100)/100) ? brl0(v) : brl(v);
+function cardProjecaoMeta(p){
+  if(p.objetivo==='semmeta' || !(p.metaValor>0) || !p.metaMeses || p.guardaMes==null) return '';
+  const ja = p.guardaAgora||0, total = ja + p.guardaMes*p.metaMeses, dif = Math.round((total - p.metaValor)*100)/100;
+  const bg = dif<0 ? '#F9D7CB' : dif>0 ? '#E5F5EA' : 'var(--lilas)';
+  const linha = dif<0 ? 'Faltariam '+fmtR(-dif)+' para a meta.' : dif>0 ? 'São '+fmtR(dif)+' a mais que a sua meta.' : 'Esse é o valor da sua meta.';
+  const frase = 'Você teria <b style="white-space:nowrap">'+fmtR(total)+'</b> em '+mesesTxt(p.metaMeses)+' sem incluir rendimentos.';
+  return '<div class="proj-meta" data-res="'+(dif<0?'abaixo':dif>0?'acima':'igual')+'" style="background:'+bg+';color:var(--tinta);border-radius:14px;padding:12px 13px;font-size:13.5px;line-height:1.45;display:flex;flex-direction:column;gap:4px"><p>'+frase+'</p><p>'+linha+'</p></div>';
+}
+function telaResumo(){
+  const p=S.profile, obj=OBJETIVOS.find(o=>o.id===p.objetivo), pr=PRECISA.find(o=>o.id===p.precisa), r=RENDAS.find(o=>o.id===p.renda);
+  const m=S.metas.find(x=>x.id===S.app.metaEditId);
+  const item=(k,v,step)=>'<div class="resumo-item"><div><small>'+k+'</small><b>'+v+'</b></div><button class="btn-txt" data-a="ob-edit" data-v="'+step+'">Editar</button></div>';
+  return '<div class="ob"><div class="pad"><div class="ob-top">'+btnVoltar()+'</div><h2 class="pergunta">Meta salva: '+esc(m?m.nome:'')+'</h2>'+
+    '<p class="ajuda">Ela fica em Você, em “Minhas metas”. Dá pra acompanhar e atualizar o valor guardado quando quiser.</p>'+
+    '<div class="stack">'+item('Meta', metaTxt(p,obj),0)+cardProjecaoMeta(p)+
+    item('Guardando', brl0(p.guardaMes||0)+' por mês'+(p.guardaAgora?' · '+brl0(p.guardaAgora)+' já guardados':''),2)+
+    item('Se precisar antes', pr?precisaLabel(pr):'—',3)+
+    '<div class="resumo-item"><div><small>Renda (vale pra todas as metas)</small><b>'+(r?r.label:'Não informada')+'</b></div><button class="btn-txt" data-a="ob-edit" data-v="4">Editar</button></div></div></div>'+
+    '<div class="rodape-fixo"><button class="btn btn-pri" data-a="ctx-meta" data-id="'+(m?m.id:'')+'">Ver opções pra essa meta</button>'+
+    '<div class="row" style="flex-wrap:nowrap"><button class="btn btn-claro btn-sm" style="flex:1" data-a="ver-meta" data-id="'+(m?m.id:'')+'">Ver em Minhas metas</button><button class="btn btn-claro btn-sm" style="flex:1" data-a="novo-alerta" data-from="resumo">Criar alerta</button></div></div></div>';
+}
+function draftPadrao(m){
+  m = m || ctxMeta();
+  if(!m) return {id:null, nome:'Oportunidades que cabem no bolso', aporteMax: S.sim.men || 50, prazoMax:'any', tipos:[], novo:true, mudanca:true, ativo:true};
+  const pr=PRECISA.find(o=>o.id===m.precisa);
+  return {id:null, nome:'Pra minha meta: '+m.nome.toLowerCase(), aporteMax: m.guardaMes || m.guardado || 50,
+    prazoMax: !pr ? 'd1' : pr.id==='fim' ? (!m.metaMeses ? 'any' : m.metaMeses>=12 ? 'y1' : m.metaMeses>=3 ? 'm3' : 'd5') : (pr.credito>1 ? 'd5' : 'd1'),
+    tipos:[], novo:true, mudanca:true, ativo:true};
+}
+function telaAlertaEdit(){
+  const d=S.app.draft;
+  return '<div class="ob"><div class="pad"><div class="ob-top"><b style="font-family:var(--f-disp);font-size:17px">'+(d.id?'Editar alerta':'Novo alerta')+'</b></div>'+
+    '<p class="ajuda">Escolha o que quer acompanhar. O Radar te avisa quando tiver novidade.</p>'+
+    '<div class="campo"><label for="a-nome">Nome do alerta</label><input class="txt" id="a-nome" data-bind="app.draft.nome" value="'+esc(d.nome)+'"></div>'+
+    '<div class="campo"><label for="a-min">Aporte mínimo de até</label>'+moneyInput('a-min','app.draft.aporteMax',d.aporteMax,'50')+'</div>'+
+    '<div class="campo"><span class="lbl">Quando você quer poder usar esse dinheiro?</span><div class="chips">'+PRAZO_OPC.map(([v,l])=>'<button class="chip sm" aria-pressed="'+((d.prazoMax||'any')===v)+'" data-a="draft-prazo" data-v="'+v+'">'+l+'</button>').join('')+'</div></div>'+
+    '<div class="campo"><span class="lbl">Tipo de aplicação</span><p class="nota" style="margin-top:-2px">Você pode escolher mais de um tipo.</p><div class="chips">'+
+      '<button class="chip sm" aria-pressed="'+(!d.tipos.length)+'" data-a="draft-tipo" data-v="todos">Todos os tipos</button>'+
+      TIPOS.map(([v,l])=>'<button class="chip sm" aria-pressed="'+d.tipos.includes(v)+'" data-a="draft-tipo" data-v="'+v+'">'+l+'</button>').join('')+'</div></div>'+
+    '<div class="campo"><span class="lbl">Me avise quando</span><p class="nota" style="margin-top:-2px">Os avisos seguem os critérios que você escolheu acima.</p>'+
+      '<button class="chk" aria-pressed="'+d.novo+'" data-a="draft-toggle" data-k="novo"><span class="box">✓</span><span>Surgir uma nova oferta de renda fixa</span></button>'+
+      '<button class="chk" aria-pressed="'+d.mudanca+'" data-a="draft-toggle" data-k="mudanca"><span class="box">✓</span><span>Mudarem as condições de uma oferta<span style="display:block;font-size:12px;color:var(--tinta-2)">Taxa de rendimento, valor mínimo para investir ou regras de resgate.</span></span></button></div>'+
+    (S.app.erro?'<p class="erro-msg" role="alert">'+esc(S.app.erro)+'</p>':'')+
+    '</div><div class="rodape-fixo"><button class="btn btn-pri" data-a="alerta-salvar">Salvar alerta</button>'+
+    (d.id?'<div class="row" style="justify-content:space-between"><button class="btn btn-claro btn-sm" data-a="alerta-pausar" data-id="'+d.id+'">'+(d.ativo?'Pausar alerta':'Retomar alerta')+'</button><button class="btn btn-sm btn-perigo" data-a="alerta-excluir" data-id="'+d.id+'">Excluir</button></div>':'<button class="btn btn-claro" data-a="alerta-cancel">Agora não</button>')+
+    '</div></div>';
+}
+
+function cardOferta(o){
+  const sim=simBase(), meses=prazoAtual(), st=situacao(o,meses), av=avaliar(o);
+  const destaque = S.app.destaque===o.id;
+  let mud='';
+  if(o.status==='mudou' && o.changes && o.changes.length) mud='<p class="mudanca">'+o.changes.map(c=>esc(c.campo)+': '+esc(c.antes)+' → <b>'+esc(c.depois)+'</b>').join('<br>')+'</p>';
+  return '<button class="oferta'+(destaque?' destaque':'')+'" data-a="abrir-oferta" data-id="'+o.id+'">'+
+    '<div class="of-top">'+logo(o.inst)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+'</small><b>'+esc(o.nome)+'</b></div>'+
+    (o.status==='novo'?'<span class="tag tag-novo">Novo</span>':o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
+    (st.ok ? '<div class="rend2"><span>Rendimento líquido estimado em '+mesesTxt(meses)+'</span><b>+'+brl(st.pj.rend)+'</b></div>'+
+      '<div class="saldo-linha"><span>Saldo líquido estimado ao fim de&nbsp;'+mesesTxt(meses).replace(' ','&nbsp;')+'</span>'+(simPessoal()?'<b>'+brl(st.pj.final)+'</b>':'<span class="link-sim" data-a="simular-meus" role="button" tabindex="0">Simular com meus valores</span>')+'</div>'+
+      (st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
+      : '<div class="rend"><b style="font-size:17px;color:var(--verde)">'+esc(st.frase)+'</b></div><p class="nota" style="margin-top:-6px">'+(st.motivo==='prazo'?esc(quandoResgatePrazo(o)):esc(st.sub))+'</p>')+
+    '<div class="facts"><div class="fact"><small>Pra começar</small><b>'+brl(o.min)+'</b></div><div class="fact"><small>Resgate</small><b>'+(o.lockMeses?'Só no vencimento':carencia(o)>0?'Após '+Math.round(carencia(o)/30)+' meses, cai '+esc(creditoTxtCurto(o.creditoDias)):'Quando quiser, cai '+esc(creditoTxtCurto(o.creditoDias)))+'</b></div></div>'+
+    mud+
+    ((av.cabe===null && !S.follows.includes(o.id)) ? '' : '<div class="row" style="justify-content:space-between">'+(av.cabe===null?'<span></span>':av.cabe?'<span class="fit ok">✓ Cabe no seu bolso</span>':'<span class="fit atencao">! Vale olhar com calma</span>')+
+    (S.follows.includes(o.id)?'<span class="nota">Seguindo</span>':'')+'</div>')+'</button>';
+}
+function telaRadar(){
+  const p=S.profile, unread=S.notifs.filter(n=>!n.read).length;
+  let offers=S.offers.slice();
+  const ordAtual = ['rendimento','minimo'].includes(S.app.ordem) ? S.app.ordem : 'recentes';
+  if(S.app.fInst) offers=offers.filter(o=>o.inst===S.app.fInst);
+  if(S.app.fFgc) offers=offers.filter(temFGC);
+  if(S.app.fCabe && ctxMeta()) offers=offers.filter(o=>avaliar(o).cabe);
+  const novid = offers.filter(o=>o.status).length;
+  if(S.app.filtro==='novidades') offers=offers.filter(o=>o.status);
+  offers.sort((a,b)=> b.publicado-a.publicado);
+  if(ordAtual==='minimo') offers.sort((a,b)=> a.min-b.min || b.publicado-a.publicado);
+  if(ordAtual==='rendimento'){
+    const ms=prazoAtual(), sits=new Map(offers.map(o=>[o.id,situacao(o,ms)]));
+    const comp=offers.filter(o=>sits.get(o.id).ok).sort((a,b)=>sits.get(b.id).pj.rend-sits.get(a.id).pj.rend);
+    offers=comp.concat(offers.filter(o=>!sits.get(o.id).ok));
+  }
+  const f=S.app.filtro==='novidades'?'novidades':'tudo';
+  const sim=simBase(), meses=prazoAtual();
+  let topo='<div class="topo">'+btnVoltar()+icone(40)+'<div class="ola"><small>'+fDia(S.clock)+'</small><b>Oi'+(primeiroNome()?', '+esc(primeiroNome()):'')+'!</b></div><button class="sino" data-a="tab" data-v="alertas" aria-label="Avisos">'+IC.sino.replace('<svg','<svg width="20" height="20"')+(unread?'<span class="badge">'+unread+'</span>':'')+'</button></div>';
+  const cm=ctxMeta(); let meta='';
+  if(cm){
+    meta='<div class="meta-card"><div class="l1"><b>Opções pra: '+esc(cm.nome)+'</b><small>'+brl0(cm.metaValor)+' em '+mesesTxt(cm.metaMeses)+'</small></div>'+
+      '<small>Comparando com '+(cm.guardado?brl0(cm.guardado)+' já guardados + ':'')+brl0(cm.guardaMes||0)+' por mês</small>'+
+      '<div class="row" style="justify-content:space-between"><button class="btn-txt" data-a="ver-meta" data-id="'+cm.id+'">Ver meta</button><button class="btn btn-claro btn-sm" data-a="ctx-sair">Explorar sem meta</button></div></div>';
+  } else {
+    meta='<div class="cta-card compacto"><b>Guardando para alguma meta?</b><p>Pensando numa viagem ou num celular novo? Explore as oportunidades.</p><button class="btn btn-pri btn-sm" data-a="ob-start">Encontrar opções para uma meta</button>'+
+      (S.metas.length?'<div class="row" style="gap:6px"><span style="font-size:12.5px;color:#CFE5DA">Ou veja opções pra:</span>'+S.metas.map(m=>'<button class="chip sm" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.4)" data-a="ctx-meta" data-id="'+m.id+'">'+esc(m.nome)+'</button>').join('')+'</div>':'')+'</div>';
+    meta+= S.app.editSim
+      ? '<div class="bloco"><b style="font-size:13.5px">Simular com</b><div class="campo"><label for="s-ini">Valor pra começar</label>'+moneyInput('s-ini','sim.ini',S.sim.ini,'0')+'</div><div class="campo"><label for="s-men">Valor por mês</label>'+moneyInput('s-men','sim.men',S.sim.men,'0')+'</div><div class="row"><button class="btn btn-pri btn-sm" data-a="sim-ok">Aplicar</button></div></div>'
+      : '<p class="exp-sim">Simulando com '+(S.sim.ini?brl0(S.sim.ini)+' pra começar + ':'')+brl0(S.sim.men||0)+' por mês '+(simPessoal()?'<button class="btn-txt" data-a="sim-edit">Alterar</button>':'(exemplo) <button class="btn-txt" data-a="simular-meus">Simular com meus valores</button>')+'</p>';
+  }
+  const chips = '<div class="grp"><span>Comparando tudo em</span><div class="lin">'+prazoChips().map(m=>'<button class="chip sm" aria-pressed="'+(meses===m)+'" data-a="set-prazo" data-v="'+m+'">'+mesesTxt(m)+'</button>').join('')+'</div></div>';
+  const insts=[...new Set(S.offers.map(o=>o.inst))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const nFiltros=(S.app.fInst?1:0)+(S.app.fFgc?1:0)+(S.app.fCabe&&cm?1:0);
+  const abas = '<div class="exp-tabs">'+[['tudo','Todas',''],['novidades','Novidades',' <span class="n">('+novid+')</span>']].map(([v,l,n])=>'<button role="tab" aria-selected="'+(f===v)+'" data-a="filtro" data-v="'+v+'">'+l+n+'</button>').join('')+'<button class="btn-filtro" data-a="filtro-abrir" aria-expanded="'+(!!S.app.filtroAberto)+'"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filtrar'+(nFiltros?'<span class="n">'+nFiltros+'</span>':'')+'</button>'+'</div>';
+  const barra = '<div class="exp-bar"><label for="e-ordem">Ordenar por <select class="sel" id="e-ordem" data-a-change="ordem">'+[['recentes','Mais recentes'],['rendimento','Maior rendimento'],['minimo','Menor valor pra começar']].map(([v,l])=>'<option value="'+v+'"'+(ordAtual===v?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
+    '</div>';
+  const caixaFiltro = !S.app.filtroAberto ? '' : '<div class="filtro-box"><div class="campo"><label for="e-inst">Instituição</label><select class="sel" id="e-inst" data-a-change="finst"><option value="">Todas as instituições</option>'+insts.map(n=>'<option'+(S.app.fInst===n?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select></div>'+
+    '<button class="sw-row" role="switch" aria-checked="'+(!!S.app.fFgc)+'" data-a="f-fgc"><span>Só ofertas com cobertura do FGC<small>Mostra apenas as que têm cobertura do FGC confirmada.</small></span><span class="sw" aria-hidden="true"></span></button>'+
+    (cm?'<button class="sw-row" role="switch" aria-checked="'+(!!S.app.fCabe)+'" data-a="f-cabe"><span>Só o que cabe no bolso<small>De acordo com a sua meta “'+esc(cm.nome)+'”.</small></span><span class="sw" aria-hidden="true"></span></button>':'')+
+    '<div class="row" style="justify-content:space-between">'+(nFiltros?'<button class="btn-txt" style="font-size:12.5px" data-a="f-limpar">Limpar filtros</button>':'<span></span>')+'<button class="btn btn-claro btn-sm" data-a="filtro-abrir">Ver '+offers.length+' oferta'+(offers.length===1?'':'s')+'</button></div></div>';
+
+  return '<div class="pad">'+topo+meta+
+    '<div class="sec-h exp-h"><h2>Radar de oportunidades</h2><small>Conferido em '+conferidoTxt(Math.max(...S.offers.map(o=>o.conferido)))+'</small></div>'+
+    '<div class="exp-ctrl">'+chips+abas+barra+caixaFiltro+'</div>'+(S.app.ordem==='rendimento'&&offers.some(o=>!situacao(o,meses).ok)?'':'')+
+    (offers.length?offers.map(cardOferta).join(''):'<p class="vazio">Nada por aqui com essa combinação.'+(nFiltros?' <button class="btn-txt" data-a="f-limpar">Limpar filtros</button>':' Assim que surgir algo, aparece aqui.')+'</p>')+
+    '<p class="nota">Estimativas com CDI de '+CDI.toLocaleString('pt-BR')+'% ao ano ('+conferidoTxt(Math.max(...S.offers.map(o=>o.conferido))).split(' ')[0]+'), com o Imposto de Renda já descontado. O rendimento pode mudar e não é garantido. Não é recomendação de investimento.</p></div>';
+}
+function telaOferta(){
+  const o=S.offers.find(x=>x.id===S.app.offerId); if(!o){ S.app.screen='main'; return telaMain(); }
+  const sim=simBase(), meses=prazoAtual(), st=situacao(o,meses), pj=st.pj, av=avaliar(o), seg=S.follows.includes(o.id);
+  const taxa = taxaTxt(o)+(o.promoMeses?' por '+o.promoMeses+' meses, depois '+o.pctDepois+'% '+baseTxt(o):'')+(o.isentoIR?' · isento de IR':'');
+  return '<div class="det-head"><div class="row" style="justify-content:flex-end;min-height:24px">'+
+    (o.status==='novo'?'<span class="tag tag-novo">Novo no Radar</span>':o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
+    '<div class="of-top">'+logo(o.inst)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+'</small><h1>'+esc(o.nome)+'</h1></div></div>'+
+    '<div class="estim">'+(st.ok ? '<div class="est-linha"><p>Rendimento líquido estimado em '+mesesTxt(meses)+'</p><b>+'+brl(pj.rend)+'</b></div>'+
+    '<div class="est-linha"><p>Saldo líquido estimado ao fim de '+mesesTxt(meses)+'</p><b class="saldo">'+brl(pj.final)+'</b></div>'+
+    '<p class="est-nota">A simulação considera '+(sim.ini?brl0(sim.ini)+' de aplicação inicial e '+brl0(sim.men)+' por mês':brl0(sim.men)+' por mês, sem aplicação inicial')+'. '+(o.isentoIR?'Isento de IR.':'Já descontado o IR.')+'</p>'+
+    (st.inicio>0?'<p class="est-nota">O valor mínimo por aplicação é '+brl0(o.min)+'. Por isso, o dinheiro começa a render no '+mesOrdinal(st.inicio)+'.</p>':'')
+    : '<p>Estimativa em '+mesesTxt(meses)+'</p><b style="font-size:21px;color:#fff">'+esc(st.frase)+'</b><p class="est-nota">'+(st.motivo==='prazo' ? 'O resgate poderá ser solicitado '+(o.lockMeses>0?(vencData(o)?'no vencimento, em '+vencData(o):'no vencimento'):'após '+carencia(o)+' dias da aplicação')+'. Escolha um prazo de '+mesesTxt(Math.ceil((o.lockMeses>0?o.lockMeses*30:carencia(o))/30))+' ou mais para ver a estimativa.' : esc(st.sub))+'</p>')+
+    '<div class="chips" style="margin-top:8px">'+prazoChips().map(m=>'<button class="chip sm" aria-pressed="'+(meses===m)+'" data-a="set-prazo" data-v="'+m+'">'+mesesTxt(m)+'</button>').join('')+'</div></div></div>'+
+    '<div class="pad">'+
+    '<div class="bloco porque"><h3>Por que combina (ou não) com você</h3><ul>'+av.itens.concat(av.aviso?[{t:'at', txt:esc(av.aviso)}]:[]).map(i=>'<li><span class="ic '+i.t+'">'+(i.t==='ok'?'✓':i.t==='at'?'!':'i')+'</span><span>'+i.txt+'</span></li>').join('')+'</ul>'+
+      (ctxMeta()?'':'<button class="btn btn-pri btn-sm" data-a="ob-start">Encontrar opções para uma meta</button>')+'</div>'+
+    (o.status==='mudou'&&o.changes&&o.changes.length?'<div class="bloco"><h3>O que mudou</h3><table class="antes"><thead><tr><th>Item</th><th>Antes</th><th>Agora</th></tr></thead><tbody>'+o.changes.map(c=>'<tr><td>'+esc(c.campo)+'</td><td class="a">'+esc(c.antes)+'</td><td class="d">'+esc(c.depois)+'</td></tr>').join('')+'</tbody></table></div>':'')+
+    '<div class="bloco"><h3>Condições de resgate</h3><div class="resgate"><div><small>Quando posso solicitar?</small><b>'+esc(quandoSolicitar(o))+'</b></div><div><small>Quando recebo?</small><b>'+esc(quandoRecebo(o))+'</b></div></div></div>'+
+    '<div class="bloco"><h3>Detalhes</h3><dl class="lista">'+
+      '<div><dt>Instituição</dt><dd>'+esc(o.inst)+'</dd></div>'+
+      '<div><dt>Aporte mínimo</dt><dd>'+brl(o.min)+'</dd></div>'+
+      '<div><dt>Taxa e indexador</dt><dd>'+esc(taxa)+' · '+esc(o.indexador)+'</dd></div>'+
+      '<div><dt>Condições da taxa</dt><dd>'+esc(o.condicoes)+'</dd></div>'+
+      '<div><dt>Validade da oferta</dt><dd>'+esc(o.validade)+'</dd></div>'+
+      '<div><dt>Proteção</dt><dd>'+esc(o.protecao)+'</dd></div>'+
+      '<div><dt>Fonte</dt><dd>'+esc(o.fonteNome||'Página oficial')+'<br><a class="nota" href="'+esc(o.fonte)+'" target="_blank" rel="noopener">'+esc(o.fonte.replace(/^https?:\/\//,''))+'</a></dd></div>'+
+      '<div><dt>Conferido em</dt><dd>'+fDataHora(o.conferido)+'</dd></div>'+
+    '</dl></div>'+
+    '<div class="stack"><button class="btn '+(seg?'btn-claro':'btn-pri')+'" data-a="seguir" data-id="'+o.id+'">'+(seg?'Seguindo ✓ (toque pra deixar de seguir)':'Seguir este '+tipoLabel(o).toLowerCase())+'</button>'+
+    '<button class="btn btn-claro" data-a="alerta-parecido" data-id="'+o.id+'">Criar alerta parecido</button></div>'+
+    '<p class="nota">Seguindo, você recebe aviso de qualquer mudança nesta oferta.</p></div>';
+}
+function telaSeguindo(){
+  const l=S.offers.filter(o=>S.follows.includes(o.id));
+  return '<div class="pad">'+cabTab('<h2>Seguindo</h2>','<small>Te aviso quando algo mudar nessas ofertas.</small>')+
+    (l.length?l.map(cardOferta).join(''):'<p class="vazio">Você ainda não segue nada. Abra uma oferta no Radar e toque em “Seguir”.</p>')+'</div>';
+}
+function telaAlertas(){
+  const ns=S.notifs.slice().sort((a,b)=>b.quando-a.quando);
+  return '<div class="pad">'+cabTab('<h2>Avisos</h2>','<small>Novas ofertas e mudanças de acordo com os seus alertas.</small>')+
+    (ns.length?ns.map(n=>'<button class="aviso'+(n.read?'':' nl')+'" data-a="abrir-aviso" data-id="'+n.id+'"><span class="ponto'+(n.read?' lido':'')+'"></span><span><b>'+esc(n.titulo)+'</b><p>'+esc(n.corpo)+'</p><span class="porque-bateu" style="display:block">'+esc(n.porque)+'</span><small>'+quando(n.quando,S.clock)+' · toque pra abrir</small></span></button>').join(''):'<p class="vazio">'+(S.alerts.length?'Nenhum aviso por enquanto.':'Crie um alerta pra receber novidades que combinam com você.')+'</p>')+
+    '<div class="sec-h" style="margin-top:6px"><h2 style="font-size:19px">Meus alertas</h2></div>'+
+    (S.alerts.length?S.alerts.map(a=>'<div class="alerta-card"><div class="h"><b>'+esc(a.nome)+'</b><span class="status '+(a.ativo?'on':'off')+'">'+(a.ativo?'Ativo':'Pausado')+'</span></div>'+
+      '<div class="crit"><span>Começa com até '+brl0(a.aporteMax)+'</span><span>Dinheiro disponível '+prazoMaxTxt(a.prazoMax)+'</span><span>'+(a.tipos.length?a.tipos.map(t=>TIPOS.find(x=>x[0]===t)[1]).join(', '):'Todos os tipos')+'</span><span>'+[a.novo?'Novidades':null,a.mudanca?'Mudanças':null].filter(Boolean).join(' e ')+'</span></div>'+
+      '<div class="row"><button class="btn btn-claro btn-sm" data-a="alerta-editar" data-id="'+a.id+'">Editar</button><button class="btn btn-claro btn-sm" data-a="alerta-pausar" data-id="'+a.id+'">'+(a.ativo?'Pausar':'Retomar')+'</button></div></div>').join(''):'<p class="vazio">Sem alertas ainda.</p>')+
+    '<button class="btn btn-pri" data-a="novo-alerta" data-from="alertas">+ Novo alerta</button></div>';
+}
+function cardMeta(m){
+  const pc=Math.min(100, Math.round((m.guardado||0)/(m.metaValor||1)*100));
+  const fimData = (()=>{ const d=brt(m.criadoEm); d.setUTCMonth(d.getUTCMonth()+m.metaMeses); return ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][d.getUTCMonth()]+'/'+d.getUTCFullYear(); })();
+  const editando = S.app.atualizandoMeta===m.id;
+  return '<div class="alerta-card meta-item'+(S.app.destaqueMeta===m.id?' destaque':'')+'" data-meta="'+m.id+'"'+(S.app.destaqueMeta===m.id?' style="border-color:var(--laranja-2);box-shadow:0 0 0 3px var(--laranja-bg)"':'')+'>'+
+    '<div class="h"><b>'+esc(m.nome)+'</b></div>'+
+    '<div><p class="progresso" style="font-size:14px"><b>'+brl0(m.guardado||0)+'</b> de '+brl0(m.metaValor)+' guardados</p><div class="barra" style="background:var(--verde-3);margin-top:6px"><i style="width:'+Math.max(pc,2)+'%"></i></div>'+
+    '<p class="nota" style="margin-top:6px">'+pc+'% da meta · valor guardado atualizado em '+fData(m.atualizadoEm)+'</p></div>'+
+    (editando
+      ? '<div class="confirma"><label for="u-'+m.id+'"><b>Quanto você já separou pra essa meta, no total?</b></label>'+moneyInput('u-'+m.id,'',m.guardado||0,'0').replace(' data-bind=""','')+'<p class="nota">Informe o total, não só o que entrou agora. O Radar não acessa sua conta: você atualiza quando quiser.</p>'+(S.app.erro?'<p class="erro-msg">'+esc(S.app.erro)+'</p>':'')+'<div class="row"><button class="btn btn-pri btn-sm" data-a="meta-salvar-guardado" data-id="'+m.id+'">Salvar</button><button class="btn btn-claro btn-sm" data-a="meta-cancelar">Cancelar</button></div></div>'
+      : '<button class="btn btn-pri btn-sm" data-a="meta-atualizar" data-id="'+m.id+'">Atualizar valor guardado</button>')+
+    '<div class="row"><button class="btn btn-claro btn-sm" data-a="ctx-meta" data-id="'+m.id+'">Ver opções</button><button class="btn btn-claro btn-sm" data-a="meta-editar" data-id="'+m.id+'">Editar meta</button></div></div>';
+}
+function telaVoce(){
+  const r=RENDAS.find(o=>o.id===S.profile.renda);
+  const nm=primeiroNome();
+  return '<div class="pad">'+cabTab('<h2>Você'+(nm?', '+esc(nm):'')+'</h2>','<small>Edite suas respostas quando quiser. Elas ajudam o Radar a destacar oportunidades que fazem sentido pra você.</small>')+
+    '<div class="sec-h"><h2 style="font-size:19px">Minhas metas</h2></div>'+
+    (S.metas.length ? S.metas.map(cardMeta).join('') : '<p class="vazio">Nenhuma meta ainda. Dá pra explorar o Radar livre ou criar uma meta quando quiser.</p>')+
+    '<button class="btn btn-claro" data-a="ob-start">+ Nova meta</button>'+
+    '<div class="sec-h" style="margin-top:6px"><h2 style="font-size:19px">Sobre você</h2></div>'+
+    (S.conta
+      ? '<div class="resumo-item"><div><small>Conta</small><b>'+esc(S.conta.nome)+'</b><small style="font-weight:500">'+esc(S.conta.email)+'</small></div><button class="btn-txt" data-a="conta-sair">Sair</button></div>'
+      : '<div class="resumo-item"><div><small>Conta</small><b>Você está sem conta</b></div><button class="btn-txt" data-a="conta-abrir">Criar conta</button></div>')+
+    '<div class="resumo-item"><div><small>Renda por mês</small><b>'+(r?r.label:'Não informada')+'</b></div><button class="btn-txt" data-a="perfil-edit" data-v="4">'+(r?'Editar':'Adicionar')+'</button></div></div>';
+}
+function telaMain(){
+  const t=S.app.tab;
+  return t==='seguindo'?telaSeguindo():t==='alertas'?telaAlertas():t==='voce'?telaVoce():telaRadar();
+}
+function navBar(){
+  const unread=S.notifs.filter(n=>!n.read).length, t=S.app.tab;
+  const b=(id,l,ic,badge)=>'<button data-a="tab" data-v="'+id+'" aria-current="'+(t===id&&S.app.screen==='main'?'page':'false')+'">'+ic+l+(badge?'<span class="badge">'+badge+'</span>':'')+'</button>';
+  return '<nav class="nav">'+b('radar','Explorar',IC.radar)+b('seguindo','Seguindo',IC.seguindo,S.follows.length||0)+b('alertas','Alertas',IC.sino,unread)+b('voce','Você',IC.voce)+'</nav>';
+}
+function renderApp(){
+  const sc=S.app.screen;
+  let corpo, escuro=false, nav=false;
+  if(sc==='splash'){ corpo=telaSplash(); escuro=true; }
+  else if(sc==='intro'){ corpo=telaIntro(); escuro=true; }
+  else if(sc==='ob'){ corpo=telaOnboarding(); }
+  else if(sc==='resumo'){ corpo=telaResumo(); }
+  else if(sc==='dia'){ corpo=telaDia(); }
+  else if(sc==='conta'){ corpo=telaConta(); }
+  else if(sc==='alerta'){ corpo=telaAlertaEdit(); }
+  else if(sc==='oferta'){ corpo=telaOferta(); escuro=true; nav=true; }
+  else { corpo=telaMain(); nav=true; }
+  let banner='';
+  const n = S.app.banner && S.notifs.find(x=>x.id===S.app.banner);
+  if(n) banner='<button class="banner" data-a="abrir-aviso" data-id="'+n.id+'">'+icone(36)+'<span style="min-width:0"><small>RADAR · agora</small><b>'+esc(n.titulo)+'</b><span class="t">'+esc(n.porque)+'</span></span></button>';
+  document.documentElement.dataset.tela = escuro ? 'escura' : sc==='dia' ? 'lilas' : 'clara';
+  return banner+'<div class="pbody" id="pbody">'+corpo+'</div>'+(nav?navBar():'');
+}
+
+// ---------- Render geral ----------
+function render(){
+  S.clock = Date.now();
+  const pb=document.getElementById('pbody'); const scrollApp = pb ? pb.scrollTop : 0; const telaAntes = render._tela;
+  document.getElementById('screen').innerHTML = renderApp();
+  const tela = S.app.screen+'|'+S.app.tab+'|'+S.app.offerId+'|'+S.app.step;
+  const pb2=document.getElementById('pbody'); if(pb2 && tela===telaAntes) pb2.scrollTop=scrollApp;
+  if(S.app.rolarSim){ S.app.rolarSim=false; const si=document.getElementById('s-ini'); if(si){ const bl=si.closest('.bloco'); if(pb2&&bl) pb2.scrollTop=Math.max(0,bl.offsetTop-80); try{ si.focus({preventScroll:true}); }catch(e){} } }
+  render._tela = tela;
+  salvar();
+}
+render._tela='';
+
+let toastTimer;
+function toast(msg, botao){
+  const el=document.getElementById('toast');
+  el.innerHTML='<div class="toast" role="status"><span>'+esc(msg)+'</span>'+''+'</div>';
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>{ el.innerHTML=''; }, 6000);
+}
+let bannerTimer;
+function mostrarBanner(id){ S.app.banner=id; clearTimeout(bannerTimer); bannerTimer=setTimeout(()=>{ S.app.banner=null; render(); }, 7000); }
+
+// ---------- Eventos ----------
+function setPath(path, val){ const ks=path.split('.'); let o=S; for(let i=0;i<ks.length-1;i++) o=o[ks[i]]; o[ks[ks.length-1]]=val; }
+document.addEventListener('input', e=>{
+  const el=e.target.closest('[data-bind]'); if(!el) return;
+  setPath(el.dataset.bind, el.dataset.num ? num(el.value) : el.value); salvar();
+});
+document.addEventListener('change', e=>{
+  if(e.target.matches('[data-a-change="ordem"]')){ S.app.ordem=e.target.value; render(); return; }
+  if(e.target.matches('[data-a-change="finst"]')){ S.app.fInst=e.target.value; render(); return; }
+});
+function abrirOferta(id, de){ S.app.voltarPara = de || {screen:'main', tab:S.app.tab}; S.app.offerId=id; S.app.screen='oferta'; }
+function obValidar(){
+  const p=S.profile, st=S.app.step;
+  if(st===0 && !p.objetivo) return 'Escolhe uma opção. Se ainda não sabe, toque em “Ainda não tenho uma meta”.';
+  if(st===0 && p.objetivo!=='semmeta' && !(p.metaValor>0)) return 'Coloca o valor que você quer alcançar, mesmo que seja um chute.';
+  if(st===1 && !p.metaMeses) return 'Escolhe um prazo. Dá pra mudar depois.';
+  if(st===1 && p.metaMeses){ p.metaMeses=Math.max(1,Math.round(p.metaMeses)); }
+  if(st===2 && p.guardaMes==null) return 'Coloca um valor mensal, mesmo que seja R$ 0.';
+  if(st===3 && !p.precisa) return 'Escolhe uma das opções.';
+  return null;
+}
+function obAvancar(){
+  const semMeta = S.profile.objetivo==='semmeta';
+  if(S.app.step===0 && !semMeta && !S.profile.metaMeses){ S.app.step=1; return; }
+  if(S.app.editRetorno){ S.app.editRetorno=false; S.profile.done=true; S.app.screen='main'; S.app.tab='voce'; if(S.conta) db.salvarPerfil({renda_faixa:S.profile.renda||null}); return; }
+  if(S.app.editRetornoResumo && S.app.step===0 && !semMeta){ S.app.step=1; return; }
+  if(S.app.editRetornoResumo){ S.app.editRetornoResumo=false; irResumo(); return; }
+  if(S.app.step===3 && !S.app.obTemRenda){ irResumo(); return; }
+  if(S.app.step<4) S.app.step++; else { irResumo(); }
+}
+function irResumo(){ if(exigeConta({tipo:'meta'})) return; salvarMeta(); S.app.screen='resumo'; }
+function exigeConta(acao){
+  if(S.conta) return false;
+  S.app.authPend=acao; S.app.authVolta={screen:S.app.screen, tab:S.app.tab, offerId:S.app.offerId, step:S.app.step};
+  S.app.authModo='criar'; S.app.authForm={nome:'', email:'', senha:''}; S.app.screen='conta';
+  return true;
+}
+function salvarAlerta(){
+  const d=S.app.draft;
+  if(!d.nome || !d.nome.trim()) d.nome='Meu alerta';
+  if(d.id){ const i=S.alerts.findIndex(x=>x.id===d.id); S.alerts[i]=clone(d); } else { d.id=crypto.randomUUID(); S.alerts.push(clone(d)); }
+  db.salvarAlerta(d);
+  S.app.draft=null; S.app.screen='main'; S.app.tab='alertas';
+  toast('Alerta salvo. Te aviso quando surgir algo assim.');
+}
+function retomarAcao(){
+  const p=S.app.authPend; S.app.authPend=null;
+  if(!p){ const v=S.app.authVolta||{screen:'main',tab:'radar'}; Object.assign(S.app,v); return; }
+  if(p.tipo==='meta'){ salvarMeta(); S.app.screen='resumo'; }
+  else if(p.tipo==='seguir'){ if(!S.follows.includes(p.id)){ S.follows.push(p.id); db.seguir(p.id, true); } S.app.screen='oferta'; S.app.offerId=p.id; toast('Seguindo. Te aviso de qualquer mudança nesta oferta.'); }
+  else if(p.tipo==='alerta'){ salvarAlerta(); }
+  else if(p.tipo==='simular'){ S.app.screen='main'; S.app.tab='radar'; S.app.editSim=true; S.app.rolarSim=true; }
+}
+function salvarMeta(){
+  const p=S.profile, obj=OBJETIVOS.find(o=>o.id===p.objetivo)||{label:'Minha meta'};
+  const dados={objetivo:p.objetivo, nome:(p.metaNome||'').trim()||obj.label, metaValor:p.metaValor, metaMeses:p.metaMeses, guardaMes:p.guardaMes||0, precisa:p.precisa};
+  let m=S.metas.find(x=>x.id===S.app.metaEditId);
+  if(m){ if((m.guardado||0)!==(p.guardaAgora||0)){ m.guardado=p.guardaAgora||0; m.atualizadoEm=S.clock; } Object.assign(m,dados); }
+  else { m=Object.assign({id:crypto.randomUUID(), criadoEm:S.clock, atualizadoEm:S.clock, guardado:p.guardaAgora||0}, dados); S.metas.push(m); S.app.metaEditId=m.id; }
+  S.profile.done=true;
+  db.salvarMeta(m); if(S.profile.renda!==undefined) db.salvarPerfil({renda_faixa:S.profile.renda||null});
+  return m;
+}
+
+document.addEventListener('click', e=>{
+  const el=e.target.closest('[data-a]'); if(!el || el.disabled) return;
+  const a=el.dataset.a, v=el.dataset.v, id=el.dataset.id;
+  S.app.erro=null;
+  if(!S.app.hist) S.app.hist=[];
+  const antes={screen:S.app.screen, tab:S.app.tab, offerId:S.app.offerId};
+  const navKey=()=>S.app.screen+'|'+S.app.tab+'|'+(S.app.screen==='oferta'?S.app.offerId:'');
+  const kAntes=navKey();
+  const fim=()=>{ if(a!=='voltar' && (antes.screen==='main'||antes.screen==='oferta') && navKey()!==kAntes){ S.app.hist.push(antes); if(S.app.hist.length>30) S.app.hist.shift(); } };
+  switch(a){
+    case 'voltar': voltarApp(); break;
+    case 'go': S.app.screen=el.dataset.s; break;
+    case 'explorar': S.profile.explorando=true; S.app.tab='radar'; S.app.contexto=null;
+      if(S.app.diaVisto!==fData(S.clock)){ S.app.diaVisto=fData(S.clock); S.app.screen='dia'; } else S.app.screen='main'; break;
+    case 'dia-ok': S.app.screen='main'; S.app.tab='radar'; break;
+    case 'conta-abrir': S.app.authPend=null; S.app.authVolta={screen:'main', tab:S.app.tab}; S.app.authModo='criar'; S.app.authForm={nome:'',email:'',senha:''}; S.app.screen='conta'; break;
+    case 'conta-modo': S.app.authModo=v; break;
+    case 'conta-voltar': { const vb=S.app.authVolta||{screen:'main',tab:'radar'}; S.app.authPend=null; Object.assign(S.app, vb); break; }
+    case 'conta-criar': {
+      const F=S.app.authForm, email=(F.email||'').trim().toLowerCase();
+      if(!(F.nome||'').trim()){ S.app.erro='Coloca seu nome.'; break; }
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ S.app.erro='Esse e-mail parece incompleto. Confere?'; break; }
+      if((F.senha||'').length<6){ S.app.erro='A senha precisa ter pelo menos 6 caracteres.'; break; }
+      S.app.ocupado=true; render();
+      db.criarConta(F.nome.trim(), email, F.senha).then(r=>{
+        S.app.ocupado=false;
+        if(r.erro){ S.app.erro=r.erro; render(); return; }
+        if(r.confirmar){ S.app.authModo='confirmar'; S.app.authEmail=email; render(); return; }
+        aposLogin(r.usuario, 'Conta criada. Oi, ');
+      });
+      return;
+    }
+    case 'conta-entrar': {
+      const F=S.app.authForm, email=(F.email||'').trim().toLowerCase();
+      S.app.ocupado=true; render();
+      db.entrar(email, F.senha||'').then(r=>{
+        S.app.ocupado=false;
+        if(r.erro){ S.app.erro=r.erro; render(); return; }
+        aposLogin(r.usuario, 'Que bom te ver, ');
+      });
+      return;
+    }
+    case 'conta-sair': db.sair().then(()=>{ S.conta=null; S.metas=[]; S.alerts=[]; S.follows=[]; S.notifs=[]; S.simInformado=false; S.app.contexto=null; S.app.screen='main'; S.app.tab='radar'; toast('Você saiu da conta.'); render(); }); return;
+    case 'sim-edit': S.app.editSim=true; break;
+    case 'nome-edit': S.app.editNome=true; break;
+    case 'nome-ok': S.profile.nome=(S.profile.nome||'').trim(); S.app.editNome=false; break;
+    case 'sim-ok': S.app.editSim=false; S.simInformado=true; db.salvarPerfil({sim_inicial:S.sim.ini||0, sim_mensal:S.sim.men||0}); break;
+    case 'simular-meus': if(exigeConta({tipo:'simular'})) break; S.app.screen='main'; S.app.tab='radar'; S.app.editSim=true; S.app.rolarSim=true; break;
+    case 'ctx-meta': if(id){ S.app.contexto=id; S.app.prazo=null; S.app.filtro='tudo'; S.app.screen='main'; S.app.tab='radar'; } break;
+    case 'ctx-sair': S.app.contexto=null; S.app.prazo=null; S.app.filtro='tudo'; S.app.fCabe=false; break;
+    case 'ver-meta': S.app.screen='main'; S.app.tab='voce'; S.app.destaqueMeta=id; break;
+    case 'meta-atualizar': S.app.atualizandoMeta=id; break;
+    case 'meta-cancelar': S.app.atualizandoMeta=null; break;
+    case 'meta-salvar-guardado': { const m=S.metas.find(x=>x.id===id); const n=num(document.getElementById('u-'+id).value); if(n==null){ S.app.erro='Coloca o total que você já separou, mesmo que seja R$ 0.'; break; } m.guardado=n; m.atualizadoEm=S.clock; db.salvarMeta(m); S.app.atualizandoMeta=null; S.app.destaqueMeta=id; toast('Valor guardado atualizado: '+brl0(n)+' de '+brl0(m.metaValor)+'.'); break; }
+    case 'meta-editar': { const m=S.metas.find(x=>x.id===id); Object.assign(S.profile,{objetivo:m.objetivo, metaNome:m.nome, metaValor:m.metaValor, metaMeses:m.metaMeses, guardaAgora:m.guardado, guardaMes:m.guardaMes, precisa:m.precisa}); S.app.metaEditId=id; S.app.obTemRenda=false; S.app.obPedeNome=false; S.app.editRetorno=false; S.app.editRetornoResumo=false; S.app.screen='ob'; S.app.step=0; break; }
+    case 'ob-start': Object.assign(S.profile,{objetivo:null, metaNome:'', metaValor:null, metaMeses:null, guardaAgora:null, guardaMes:null, precisa:null}); S.app.metaEditId=null; S.app.obTemRenda = S.profile.renda===undefined; S.app.obPedeNome = false; S.app.screen='ob'; S.app.step=0; S.app.editRetorno=false; S.app.editRetornoResumo=false; break;
+    case 'ob-back':
+      if(S.app.editRetorno){ S.app.editRetorno=false; S.app.screen='main'; S.app.tab='voce'; break; }
+      if(S.app.step===2 && S.profile.objetivo==='semmeta') S.app.step=0; else if(S.app.step>0) S.app.step--; else S.app.screen = 'main'; break;
+    case 'ob-next': { const err=obValidar(); if(err){ S.app.erro=err; break; } obAvancar(); break; }
+    case 'set-obj': { S.profile.objetivo=v; const o=OBJETIVOS.find(x=>x.id===v); if(v==='semmeta'){ S.profile.metaValor=null; S.profile.metaMeses=null; } else if(!S.profile.metaValor) S.profile.metaValor=o.sug; break; }
+    case 'set-prazo-meta': S.profile.metaMeses=parseInt(v,10); break;
+    case 'set-num': S.profile[el.dataset.k]=parseFloat(v); break;
+    case 'set-precisa': S.profile.precisa=v; break;
+    case 'set-renda': S.profile.renda=v; break;
+    case 'pular-renda': S.profile.renda=null; obAvancar(); break;
+    case 'ob-edit': S.app.screen='ob'; S.app.step=parseInt(v,10); S.app.editRetornoResumo=true; break;
+    case 'perfil-edit': S.app.screen='ob'; S.app.step=parseInt(v,10); S.app.editRetorno=true; break;
+    case 'ir-radar': S.profile.done=true; S.app.screen='main'; S.app.tab='radar'; break;
+    case 'novo-alerta':
+      S.app.draft = el.dataset.from==='resumo' ? draftPadrao(S.metas.find(x=>x.id===S.app.metaEditId)) : draftPadrao(); S.app.screen='alerta'; break;
+    case 'alerta-parecido': { const o=S.offers.find(x=>x.id===id); S.app.draft=Object.assign(draftPadrao(),{nome:'Parecidos com '+o.nome, aporteMax:Math.max(o.min, simBase().men||0) || o.min, prazoMax: prazoMinimo(o), tipos:[o.tipo]}); S.app.screen='alerta'; break; }
+    case 'draft-set': S.app.draft[el.dataset.k] = parseInt(v,10); break;
+    case 'draft-prazo': S.app.draft.prazoMax = v; break;
+    case 'draft-tipo': { const d=S.app.draft; if(v==='todos') d.tipos=[]; else d.tipos = d.tipos.includes(v) ? d.tipos.filter(x=>x!==v) : d.tipos.concat(v); break; }
+    case 'draft-toggle': S.app.draft[el.dataset.k] = !S.app.draft[el.dataset.k]; break;
+    case 'alerta-salvar': {
+      const d=S.app.draft;
+      if(!(d.aporteMax>0)){ S.app.erro='Coloca um valor de aporte mínimo, tipo R$ 50.'; break; }
+      if(!d.novo && !d.mudanca){ S.app.erro='Marca pelo menos uma opção em “Me avisa quando”.'; break; }
+      if(exigeConta({tipo:'alerta'})) break;
+      salvarAlerta(); break;
+    }
+    case 'alerta-cancel': S.app.draft=null; S.app.screen='main'; if(S.app.tab!=='alertas') S.app.tab='radar'; break;
+    case 'alerta-editar': S.app.draft=clone(S.alerts.find(x=>x.id===id)); S.app.screen='alerta'; break;
+    case 'alerta-pausar': { const al=S.alerts.find(x=>x.id===id); al.ativo=!al.ativo; db.salvarAlerta(al); if(S.app.draft && S.app.draft.id===id){ S.app.draft=null; S.app.screen='main'; S.app.tab='alertas'; } toast(al.ativo?'Alerta retomado.':'Alerta pausado. Não te aviso até você retomar.'); break; }
+    case 'alerta-excluir': S.alerts=S.alerts.filter(x=>x.id!==id); db.excluirAlerta(id); S.app.draft=null; S.app.screen='main'; S.app.tab='alertas'; toast('Alerta excluído.'); break;
+    case 'tab': S.app.tab=v; S.app.screen='main'; break;
+    case 'filtro': S.app.filtro=v; break;
+    case 'ordem': S.app.ordem=v; break;
+    case 'filtro-abrir': S.app.filtroAberto=!S.app.filtroAberto; break;
+    case 'f-fgc': S.app.fFgc=!S.app.fFgc; break;
+    case 'f-cabe': S.app.fCabe=!S.app.fCabe; break;
+    case 'f-limpar': S.app.fInst=''; S.app.fFgc=false; S.app.fCabe=false; break;
+    case 'set-prazo': S.app.prazo=parseInt(v,10); break;
+    case 'abrir-oferta': abrirOferta(id); break;
+    case 'oferta-voltar': { const vp=S.app.voltarPara||{screen:'main',tab:'radar'}; S.app.screen=vp.screen; S.app.tab=vp.tab; break; }
+    case 'abrir-aviso': { const n=S.notifs.find(x=>x.id===id); if(!n.read){ n.read=true; db.marcarLido(id); } S.app.banner=null; abrirOferta(n.offerId, {screen:'main', tab:S.app.screen==='main'?S.app.tab:'alertas'}); break; }
+    case 'seguir': { if(S.follows.includes(id)){ S.follows=S.follows.filter(x=>x!==id); db.seguir(id, false); } else if(exigeConta({tipo:'seguir', id})) {} else { S.follows.push(id); db.seguir(id, true); toast('Seguindo. Te aviso de qualquer mudança nesta oferta.'); } break; }
+    default: return;
+  }
+  fim();
+  render();
+});
+function voltarApp(){
+  const ap=S.app, sc=ap.screen;
+  if(sc==='intro'){ ap.screen='splash'; return; }
+  if(sc==='resumo'){ ap.screen='ob'; ap.step=ap.obTemRenda?4:3; return; }
+  const cur=sc+'|'+ap.tab+'|'+(sc==='oferta'?ap.offerId:'');
+  while(ap.hist && ap.hist.length){
+    const h=ap.hist.pop();
+    if(h.screen==='oferta' && !S.offers.some(o=>o.id===h.offerId)) continue;
+    if(h.screen+'|'+h.tab+'|'+(h.screen==='oferta'?h.offerId:'')===cur) continue;
+    ap.screen=h.screen; ap.tab=h.tab; ap.offerId=h.offerId; return;
+  }
+  if(sc==='oferta'){ ap.screen='main'; return; }
+  if(ap.tab!=='radar'){ ap.tab='radar'; return; }
+  ap.screen = 'splash';
+}
+function proximoDaFila(){ const P=S.panel; const f=P.findings.find(x=>x.status==='novo'); if(f){ P.selected=f.id; } }
+
+
+
+// ---------- Integração com o banco ----------
+function aposLogin(u, saud){
+  S.conta = {nome:u.nome, email:u.email};
+  S.app.authForm = null;
+  db.carregarUsuario().then(d=>{
+    Object.assign(S, {metas:d.metas, alerts:d.alertas, follows:d.seguindo, notifs:d.avisos});
+    if(d.perfil){
+      if(d.perfil.renda_faixa!==undefined && d.perfil.renda_faixa!==null) S.profile.renda=d.perfil.renda_faixa;
+      if(d.perfil.sim_mensal!=null){ S.sim={ini:Number(d.perfil.sim_inicial)||0, men:Number(d.perfil.sim_mensal)||0}; S.simInformado=true; }
+    }
+    if(saud) toast(saud+primeiroNome()+'!');
+    retomarAcao(); render();
+  }).catch(err=>{ console.error(err); toast('Não consegui carregar seus dados. Tenta de novo em instantes.'); render(); });
+}
+async function iniciar(){
+  db.aoErro(msg=>toast(msg));
+  render();
+  try{
+    const r = await db.carregarPublico();
+    if(r.ref.cdi) CDI = r.ref.cdi.valor; if(r.ref.selic) SELIC = r.ref.selic.valor; if(r.ref.ipca) IPCA = r.ref.ipca.valor;
+    S.refData = r.ref.cdi ? r.ref.cdi.data_ref : null;
+    S.offers = r.ofertas;
+  }catch(err){ console.error(err); toast('Não consegui carregar as ofertas. Confira sua conexão.'); }
+  const u = await db.usuarioAtual();
+  if(u){ aposLogin(u, null); } else render();
+  db.aoMudarSessao(u2=>{ if(!u2 && S.conta){ S.conta=null; S.metas=[]; S.alerts=[]; S.follows=[]; S.notifs=[]; render(); } });
+}
+iniciar();
