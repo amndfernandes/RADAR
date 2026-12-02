@@ -369,3 +369,8 @@ html[data-tela="clara"] body{background:var(--bg)}
   .screen{border-radius:36px}
 }
 .btn[disabled]{opacity:.6;cursor:wait}
+
+/* Painel de curadoria (computador) */
+body.pagina-painel{display:block!important;background:#E7EEE9!important;padding:20px}
+body.pagina-painel .painel{max-width:1200px;margin:0 auto}
+@media (max-width:820px){ body.pagina-painel .fila-wrap{grid-template-columns:1fr} body.pagina-painel{padding:0} }

@@ -1,0 +1,216 @@
+// Painel de curadoria: só quem tem perfis.curador = true consegue gravar (garantido pelas regras do banco).
+import { supa } from './supa.js';
+import './style.css';
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fData = t => t ? new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+const el = document.getElementById('painel');
+
+const CAMPOS = [
+  // [coluna, rótulo, tipo, opções/ajuda]
+  ['instituicao', 'Instituição', 'text'],
+  ['nome', 'Nome da oferta', 'text'],
+  ['tipo', 'Tipo', 'select', [['caixinha', 'Caixinha / cofrinho'], ['cdb', 'CDB / RDB'], ['tesouro', 'Tesouro Direto'], ['lci', 'LCI / LCA']]],
+  ['tipo_label', 'Como aparece no app (ex.: Cofrinho, LCA)', 'text'],
+  ['minimo', 'Aporte mínimo (R$)', 'num'],
+  ['indexador', 'Indexador', 'select', [['CDI', '% do CDI'], ['Selic', 'Selic (+ taxa fixa)'], ['Pre', 'Prefixado'], ['IPCA', 'IPCA + taxa fixa']]],
+  ['pct', '% do indexador (ex.: 102)', 'num'],
+  ['taxa_fixa', 'Taxa fixa % a.a. (prefixado, IPCA+ ou Selic+)', 'num'],
+  ['promo_meses', 'Promoção: por quantos meses vale o % acima', 'int'],
+  ['pct_depois', 'Promoção: % depois que acaba', 'num'],
+  ['isento_ir', 'Isento de IR (LCI/LCA)', 'bool'],
+  ['carencia_dias', 'Carência: dias até poder pedir o resgate', 'int'],
+  ['so_no_vencimento', 'Resgate só no vencimento', 'bool'],
+  ['vencimento', 'Vencimento', 'date'],
+  ['pedir_texto', 'Quando dá pra pedir o resgate (texto)', 'text', 'Ex.: Qualquer dia e hora · Qualquer dia útil, até 16h'],
+  ['credito_dias', 'Quando cai na conta (dias úteis; vazio = não confirmado)', 'int'],
+  ['credito_texto', 'Como cai na conta (texto)', 'text', 'Ex.: Na hora, via Pix pra conta do banco · 1 dia útil depois do pedido (D+1)'],
+  ['protecao', 'Proteção', 'text', 'Ex.: FGC: até R$ 250 mil por CPF e instituição'],
+  ['condicoes', 'Condições da taxa', 'text'],
+  ['validade', 'Validade da oferta', 'text'],
+  ['fonte_url', 'Link da fonte oficial', 'text'],
+  ['fonte_nome', 'Nome da fonte (ex.: Página oficial do produto)', 'text'],
+];
+const OBRIG = ['instituicao', 'nome', 'tipo', 'minimo', 'indexador', 'pct', 'fonte_url'];
+const COMPARAR = { minimo: 'Aporte mínimo', pct: '% do indexador', taxa_fixa: 'Taxa fixa', pct_depois: '% depois da promoção', promo_meses: 'Meses de promoção', carencia_dias: 'Carência (dias)', credito_dias: 'Prazo de crédito', vencimento: 'Vencimento', isento_ir: 'Isenção de IR', so_no_vencimento: 'Só no vencimento' };
+
+const S = { usuario: null, curador: false, aba: 'fila', ofertas: [], achados: [], edit: null, erro: null, ocupado: false };
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.innerHTML = '<div class="toast" role="status"><span>' + esc(msg) + '</span></div>';
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.innerHTML = ''), 5000);
+}
+
+async function carregar() {
+  const [o, a] = await Promise.all([
+    supa.from('ofertas').select('*').order('publicado_em', { ascending: false }),
+    supa.from('achados').select('*').order('encontrado_em', { ascending: false }).limit(200),
+  ]);
+  if (o.error || a.error) { toast('Erro ao carregar: ' + (o.error || a.error).message); return; }
+  S.ofertas = o.data; S.achados = a.data;
+}
+
+// ---------- Telas ----------
+function cabecalho() {
+  return '<div class="p-head"><div class="t"><img src="/icone.svg" width="40" height="40" alt=""><div><h2>Curadoria do Radar</h2><small>Painel privado · nada aparece no app sem aprovação</small></div></div>' +
+    (S.usuario ? '<span style="font-size:13px">' + esc(S.usuario.email) + '</span><button class="btn btn-claro btn-sm" data-a="sair">Sair</button>' : '') + '</div>';
+}
+function telaLogin() {
+  return cabecalho() + '<div class="p-body"><div class="p-card" style="max-width:420px"><h3>Entrar</h3>' +
+    '<div class="campo"><label for="l-email">E-mail</label><input class="txt" id="l-email" type="email" autocomplete="email"></div>' +
+    '<div class="campo"><label for="l-senha">Senha</label><input class="txt" id="l-senha" type="password" autocomplete="current-password"></div>' +
+    (S.erro ? '<p class="erro-msg">' + esc(S.erro) + '</p>' : '') +
+    '<button class="btn btn-pri" data-a="entrar">Entrar</button><p class="nota">Use a mesma conta do app. O acesso ao painel é liberado só para a curadoria.</p></div></div>';
+}
+function telaSemAcesso() {
+  return cabecalho() + '<div class="p-body"><div class="p-card" style="max-width:520px"><h3>Sem acesso ao painel</h3><p>Sua conta ainda não está liberada como curadoria. Peça pra liberar e entre de novo.</p></div></div>';
+}
+function abas() {
+  const n = S.achados.filter(a => a.situacao === 'pendente').length;
+  return '<div class="exp-tabs" style="margin-bottom:4px">' +
+    [['fila', 'Analisar melhor' + (n ? ' (' + n + ')' : '')], ['ofertas', 'Publicadas (' + S.ofertas.filter(o => o.ativa).length + ')'], ['historico', 'Decididos']]
+      .map(([v, l]) => '<button aria-selected="' + (S.aba === v) + '" data-a="aba" data-v="' + v + '">' + l + '</button>').join('') +
+    '<button class="btn btn-pri btn-sm" style="margin-left:auto;align-self:center;margin-bottom:6px" data-a="nova">+ Nova oferta</button></div>';
+}
+function linhaOferta(o) {
+  const taxa = o.indexador === 'Pre' ? o.taxa_fixa + '% a.a.' : o.indexador === 'IPCA' ? 'IPCA + ' + o.taxa_fixa + '%' : o.pct + '% do ' + o.indexador;
+  return '<button class="item" data-a="editar" data-id="' + o.id + '"><div class="l1">' +
+    (o.status === 'novo' ? '<span class="ptag novo">Novo</span>' : o.status === 'mudou' ? '<span class="ptag upd">Mudou</span>' : '') +
+    (!o.ativa ? '<span class="ptag rej">Pausada</span>' : '') + (o.credito_dias == null ? '<span class="ptag falta">Sem prazo de crédito</span>' : '') +
+    '<b>' + esc(o.nome) + ' · ' + esc(o.instituicao) + '</b></div><div class="meta"><span>' + esc(taxa) + '</span><span>mín. R$ ' + Number(o.minimo).toLocaleString('pt-BR') + '</span><span>conferido ' + fData(o.conferido_em) + '</span></div></button>';
+}
+function linhaAchado(a) {
+  const d = a.dados || {};
+  return '<button class="item" data-a="abrir-achado" data-id="' + a.id + '"><div class="l1"><span class="ptag ' + (a.situacao === 'pendente' ? 'pend' : a.situacao === 'rejeitado' ? 'rej' : 'ok') + '">' +
+    ({ pendente: 'Analisar melhor', rejeitado: 'Rejeitado', publicado: 'Publicado', novo: 'Novo' })[a.situacao] + '</span><b>' + esc(d.nome || 'Sem nome') + ' · ' + esc(d.instituicao || '') + '</b></div>' +
+    '<div class="meta">' + (a.motivo ? '<span style="font-family:inherit">' + esc(a.motivo) + '</span>' : '') + '<span>' + fData(a.decidido_em || a.encontrado_em) + '</span></div></button>';
+}
+function campoHtml([k, rot, tipo, extra], v) {
+  const id = 'f-' + k;
+  if (tipo === 'bool') return '<label class="sw-row" style="padding:6px 0"><span>' + rot + '</span><input type="checkbox" id="' + id + '"' + (v ? ' checked' : '') + '></label>';
+  if (tipo === 'select') return '<div class="campo"><label for="' + id + '">' + rot + '</label><select class="sel" id="' + id + '">' + extra.map(([ov, ol]) => '<option value="' + ov + '"' + (v === ov ? ' selected' : '') + '>' + ol + '</option>').join('') + '</select></div>';
+  const t = tipo === 'date' ? 'date' : 'text', im = tipo === 'num' || tipo === 'int' ? ' inputmode="decimal"' : '';
+  const val = v == null ? '' : (tipo === 'num' ? String(v).replace('.', ',') : v);
+  return '<div class="campo"><label for="' + id + '">' + rot + (OBRIG.includes(k) ? ' *' : '') + '</label><input class="txt" id="' + id + '" type="' + t + '"' + im + ' value="' + esc(val) + '"' + (extra && typeof extra === 'string' ? ' placeholder="' + esc(extra) + '"' : '') + '></div>';
+}
+function telaFicha() {
+  const e = S.edit, d = e.dados;
+  const titulo = e.ofertaId ? 'Editar oferta publicada' : e.achadoId ? 'Retomar achado' : 'Nova oferta';
+  return '<div class="p-card ficha"><div class="tit"><h3>' + titulo + '</h3><button class="btn-txt" data-a="fechar">Fechar</button></div>' +
+    (e.ofertaId ? '<p class="nota">Ao publicar, as mudanças nos números aparecem no app como “Mudou” e quem segue ou tem alerta recebe aviso. Correções de texto não geram aviso.</p>' : '<p class="nota">Confira tudo na fonte oficial antes de publicar. Campos com * são obrigatórios.</p>') +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 14px">' + CAMPOS.map(c => campoHtml(c, d[c[0]])).join('') + '</div>' +
+    (S.erro ? '<p class="erro-msg">' + esc(S.erro) + '</p>' : '') +
+    (e.acao === 'pendente' ? '<div class="confirma"><label for="f-motivo"><b>O que falta conferir?</b></label><textarea id="f-motivo">' + esc(e.motivo || '') + '</textarea><div class="row"><button class="btn btn-pri btn-sm" data-a="confirma-pendente">Guardar em Analisar melhor</button><button class="btn-txt" data-a="cancela-acao">Cancelar</button></div></div>' :
+     e.acao === 'rejeitar' ? '<div class="confirma"><label for="f-motivo"><b>Por que rejeitar?</b> <span class="nota">Fica registrado.</span></label><textarea id="f-motivo"></textarea><div class="row"><button class="btn btn-pri btn-sm" data-a="confirma-rejeitar">Rejeitar</button><button class="btn-txt" data-a="cancela-acao">Cancelar</button></div></div>' :
+     '<div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn btn-pri btn-sm" data-a="publicar"' + (S.ocupado ? ' disabled' : '') + '>' + (e.ofertaId ? 'Publicar alterações' : 'Publicar no app') + '</button>' +
+     (!e.ofertaId ? '<button class="btn btn-claro btn-sm" data-a="pendente">Analisar melhor</button><button class="btn btn-claro btn-sm" data-a="rejeitar">Rejeitar</button>' :
+       '<button class="btn btn-claro btn-sm" data-a="pausar">' + (S.ofertas.find(o => o.id === e.ofertaId)?.ativa ? 'Tirar do app' : 'Voltar pro app') + '</button><button class="btn btn-claro btn-sm" data-a="conferido">Marcar como conferida hoje</button>') + '</div>') +
+    '</div>';
+}
+function render() {
+  if (!S.usuario) { el.innerHTML = telaLogin(); return; }
+  if (!S.curador) { el.innerHTML = telaSemAcesso(); return; }
+  let lista;
+  if (S.aba === 'ofertas') lista = S.ofertas.length ? S.ofertas.map(linhaOferta).join('') : '<p class="vazio">Nenhuma oferta publicada ainda. Comece em “+ Nova oferta”.</p>';
+  else if (S.aba === 'fila') { const f = S.achados.filter(a => a.situacao === 'pendente'); lista = f.length ? f.map(linhaAchado).join('') : '<p class="vazio">Nada esperando. Ofertas com informação faltando ficam aqui.</p>'; }
+  else { const f = S.achados.filter(a => ['publicado', 'rejeitado'].includes(a.situacao)); lista = f.length ? f.map(linhaAchado).join('') : '<p class="vazio">Nenhuma decisão registrada ainda.</p>'; }
+  el.innerHTML = cabecalho() + '<div class="p-body">' + abas() + '<div class="fila-wrap"><div class="stack">' + lista + '</div>' + (S.edit ? telaFicha() : '<div class="p-card"><p class="nota">Escolha um item ou crie uma nova oferta.</p></div>') + '</div></div>';
+}
+
+// ---------- Ficha ----------
+function lerFicha() {
+  const d = {};
+  for (const [k, , tipo] of CAMPOS) {
+    const i = document.getElementById('f-' + k); if (!i) continue;
+    if (tipo === 'bool') d[k] = i.checked;
+    else if (tipo === 'num' || tipo === 'int') { const s = i.value.trim().replace(/\./g, '').replace(',', '.'); d[k] = s === '' ? null : (tipo === 'int' ? parseInt(s, 10) : parseFloat(s)); }
+    else d[k] = i.value.trim() || null;
+  }
+  return d;
+}
+function validar(d) {
+  for (const k of OBRIG) if (d[k] == null || d[k] === '') return 'Preencha: ' + CAMPOS.find(c => c[0] === k)[1] + '.';
+  if (!/^https:\/\//.test(d.fonte_url)) return 'O link da fonte precisa começar com https://';
+  if (d.so_no_vencimento && !d.vencimento) return 'Coloque a data de vencimento.';
+  if ((d.indexador === 'Pre' || d.indexador === 'IPCA') && d.taxa_fixa == null) return 'Coloque a taxa fixa ao ano.';
+  if (d.promo_meses && d.pct_depois == null) return 'Coloque o % depois da promoção.';
+  return null;
+}
+async function publicar() {
+  const e = S.edit, d = lerFicha(); e.dados = d;
+  const err = validar(d); if (err) { S.erro = err; render(); return; }
+  if (d.credito_dias == null && !confirm('O prazo de crédito está vazio. O app vai mostrar “Prazo ainda não confirmado”. Publicar mesmo assim?')) return;
+  S.ocupado = true; render();
+  const agora = new Date().toISOString();
+  let r, oferta;
+  if (e.ofertaId) {
+    const antiga = S.ofertas.find(o => o.id === e.ofertaId);
+    const mud = Object.entries(COMPARAR).filter(([k]) => !igual(antiga[k], d[k])).map(([k, rot]) => ({ oferta_id: e.ofertaId, campo: rot, antes: fmt(antiga[k]), depois: fmt(d[k]) }));
+    const extra = mud.length ? { status: 'mudou', publicado_em: agora } : {};
+    r = await supa.from('ofertas').update({ ...d, ...extra, conferido_em: agora, atualizado_em: agora }).eq('id', e.ofertaId).select().single();
+    if (!r.error && mud.length) { await supa.from('ofertas_mudancas').delete().eq('oferta_id', e.ofertaId); await supa.from('ofertas_mudancas').insert(mud); }
+    oferta = r.data; toast(mud.length ? 'Publicado. Quem acompanha essa oferta vai receber aviso.' : 'Correção salva, sem aviso.');
+  } else {
+    r = await supa.from('ofertas').insert({ ...d, status: 'novo', conferido_em: agora, publicado_em: agora }).select().single();
+    oferta = r.data; toast('Publicado no app. Quem tem alerta que combina recebe aviso.');
+  }
+  if (!r.error) await registrarDecisao('publicado', null, d, oferta?.id);
+  S.ocupado = false;
+  if (r.error) { S.erro = 'Não deu pra publicar: ' + r.error.message; render(); return; }
+  S.edit = null; await carregar(); render();
+}
+const igual = (x, y) => { if ((x ?? '') === '' && (y ?? '') === '') return true; if (typeof x === 'boolean' || typeof y === 'boolean') return !!x === !!y; const nx = Number(x), ny = Number(y); if (!isNaN(nx) && !isNaN(ny) && x !== '' && y !== '') return nx === ny; return String(x ?? '') === String(y ?? ''); };
+const fmt = v => v == null ? '—' : typeof v === 'boolean' ? (v ? 'Sim' : 'Não') : String(v).replace('.', ',');
+async function registrarDecisao(situacao, motivo, dados, ofertaId) {
+  const base = { situacao, motivo, dados, oferta_id: ofertaId || null, decidido_por: S.usuario.id, decidido_em: new Date().toISOString() };
+  if (S.edit?.achadoId) return supa.from('achados').update(base).eq('id', S.edit.achadoId);
+  return supa.from('achados').insert(base);
+}
+
+// ---------- Eventos ----------
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-a]'); if (!b || b.disabled) return;
+  const a = b.dataset.a, id = b.dataset.id; S.erro = null;
+  switch (a) {
+    case 'entrar': {
+      const email = document.getElementById('l-email').value.trim(), senha = document.getElementById('l-senha').value;
+      const { error } = await supa.auth.signInWithPassword({ email, password: senha });
+      if (error) { S.erro = /invalid/i.test(error.message) ? 'E-mail ou senha não conferem.' : error.message; render(); return; }
+      await iniciar(); return;
+    }
+    case 'sair': await supa.auth.signOut(); S.usuario = null; S.curador = false; break;
+    case 'aba': S.aba = b.dataset.v; S.edit = null; break;
+    case 'nova': S.edit = { dados: { tipo: 'caixinha', indexador: 'CDI', pct: 100, carencia_dias: 0, isento_ir: false, so_no_vencimento: false } }; break;
+    case 'editar': { const o = S.ofertas.find(x => x.id === id); S.edit = { ofertaId: id, dados: { ...o } }; break; }
+    case 'abrir-achado': { const x = S.achados.find(y => y.id === id); S.edit = { achadoId: x.situacao === 'pendente' ? id : null, ofertaId: x.situacao === 'publicado' ? x.oferta_id : null, dados: { ...x.dados }, motivo: x.motivo }; if (S.edit.ofertaId) { const o = S.ofertas.find(y => y.id === x.oferta_id); if (o) S.edit.dados = { ...o }; } break; }
+    case 'fechar': S.edit = null; break;
+    case 'publicar': await publicar(); return;
+    case 'pendente': S.edit.dados = lerFicha(); S.edit.acao = 'pendente'; break;
+    case 'rejeitar': S.edit.dados = lerFicha(); S.edit.acao = 'rejeitar'; break;
+    case 'cancela-acao': S.edit.acao = null; break;
+    case 'confirma-pendente': case 'confirma-rejeitar': {
+      const motivo = document.getElementById('f-motivo').value.trim() || (a === 'confirma-pendente' ? 'Informação incompleta.' : 'Sem motivo informado.');
+      const r = await registrarDecisao(a === 'confirma-pendente' ? 'pendente' : 'rejeitado', motivo, S.edit.dados, null);
+      if (r.error) { S.erro = r.error.message; break; }
+      toast(a === 'confirma-pendente' ? 'Guardado em “Analisar melhor”.' : 'Rejeitado e registrado.');
+      S.edit = null; await carregar(); break;
+    }
+    case 'pausar': { const o = S.ofertas.find(x => x.id === S.edit.ofertaId); const r = await supa.from('ofertas').update({ ativa: !o.ativa }).eq('id', o.id); if (r.error) S.erro = r.error.message; else { toast(o.ativa ? 'Oferta tirada do app.' : 'Oferta de volta no app.'); await carregar(); } break; }
+    case 'conferido': { const r = await supa.from('ofertas').update({ conferido_em: new Date().toISOString() }).eq('id', S.edit.ofertaId); if (!r.error) { toast('Marcada como conferida agora.'); await carregar(); } break; }
+    default: return;
+  }
+  render();
+});
+
+async function iniciar() {
+  const { data } = await supa.auth.getSession();
+  S.usuario = data.session?.user || null;
+  if (S.usuario) {
+    const { data: p } = await supa.from('perfis').select('curador').eq('id', S.usuario.id).maybeSingle();
+    S.curador = !!p?.curador;
+    if (S.curador) await carregar();
+  }
+  render();
+}
+iniciar();
