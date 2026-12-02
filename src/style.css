@@ -387,3 +387,5 @@ body.pagina-painel .painel{max-width:1200px;margin:0 auto}
 .np-ok{background:#E3F4EA;color:#1F5136}
 .np-tit{font-weight:800;font-size:12.5px}
 .tag-falta{display:inline-block;background:#FFE3A3;color:#6B3F00;border-radius:99px;padding:1px 7px;font-size:11px;font-weight:800;margin-right:4px;vertical-align:1px}
+.gpt-box{background:#EEF6F1;border-radius:14px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.gpt-box small{color:var(--tinta-2)}

@@ -110,11 +110,32 @@ function notaHtml(e) {
     (e.nota ? (ok.length || falta.length ? '<span class="np-tit" style="margin-top:4px">Observação</span>' : '') + '<span style="font-size:13px">' + esc(e.nota) + '</span>' : '') +
     (e.dados.fonte_url ? '<a href="' + esc(e.dados.fonte_url) + '" target="_blank" rel="noopener" style="font-size:13px">Abrir a fonte oficial ↗</a>' : '') + '</div>';
 }
+function pedidoGPT(d, falta) {
+  const IDX = { CDI: '% do CDI', Selic: 'Selic + taxa', Pre: 'prefixado', IPCA: 'IPCA + taxa' };
+  const v = x => String(x ?? '').replace('.', ',');
+  const linhas = [];
+  const add = (rot, v) => { if (v != null && v !== '') linhas.push('- ' + rot + ': ' + v); };
+  add('Instituição', d.instituicao); add('Produto', d.nome); add('Tipo', d.tipo_label || d.tipo);
+  add('Aporte mínimo', d.minimo != null ? 'R$ ' + String(d.minimo).replace('.', ',') : '(não sei)');
+  add('Rentabilidade', d.indexador === 'CDI' ? v(d.pct) + '% do CDI' : d.indexador === 'Pre' ? v(d.taxa_fixa) + '% ao ano (prefixado)' : d.indexador === 'IPCA' ? 'IPCA + ' + v(d.taxa_fixa) + '% ao ano' : d.indexador === 'Selic' ? 'Selic + ' + v(d.taxa_fixa || 0) + '%' : IDX[d.indexador]);
+  if (d.promo_meses) add('Promoção', 'por ' + d.promo_meses + ' meses, depois ' + v(d.pct_depois) + '%');
+  add('Vencimento', d.vencimento); add('Resgate só no vencimento', d.so_no_vencimento ? 'sim' : 'não');
+  add('Quando dá pra pedir o resgate', d.pedir_texto); add('Quando o dinheiro cai na conta', d.credito_texto || (d.credito_dias != null ? d.credito_dias + ' dia(s) útil(eis)' : ''));
+  add('Proteção', d.protecao); add('Condições', d.condicoes); add('Validade', d.validade); add('Isento de IR', d.isento_ir ? 'sim' : 'não');
+  const duv = listaConf(falta).map(x => rotulo(x.campo)).join(', ');
+  return 'Preciso conferir os dados de uma oferta de renda fixa no Brasil antes de publicar num app. Hoje é ' + new Date().toLocaleDateString('pt-BR') + '.\n\n' +
+    linhas.join('\n') + '\n\n' +
+    (duv ? 'Tenho mais dúvida sobre: ' + duv + '.\n\n' : '') +
+    'Para cada item, pesquise nas fontes oficiais (site, central de ajuda ou regulamento da instituição) e responda numa lista assim:\n' +
+    '- Item: CONFERE / NÃO CONFERE (valor certo) / NÃO SEI, e o link da fonte.\n' +
+    'Se não achar fonte oficial, diga NÃO SEI. Não chute números.';
+}
 function telaFicha() {
   const e = S.edit, d = e.dados;
   const titulo = e.ofertaId ? 'Editar oferta publicada' : e.achadoId ? 'Revisar achado da pesquisa' : 'Nova oferta';
   return '<div class="p-card ficha"><div class="tit"><h3>' + titulo + '</h3><button class="btn-txt" data-a="fechar">Fechar</button></div>' +
     notaHtml(e) +
+    '<div class="gpt-box"><span><b>Segunda opinião no ChatGPT</b><br><small>Copia um pedido com os dados desta ficha. Cole no ChatGPT e compare antes de publicar.</small></span><div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn btn-claro btn-sm" data-a="copiar-gpt">Copiar pedido</button><a class="btn-txt" href="https://chatgpt.com/" target="_blank" rel="noopener">Abrir o ChatGPT ↗</a></div></div>' +
     (e.ofertaId ? '<p class="nota">Ao publicar, as mudanças nos números aparecem no app como “Mudou” e quem segue ou tem alerta recebe aviso. Correções de texto não geram aviso.</p>' : '<p class="nota">Confira tudo na fonte oficial antes de publicar. Campos com * são obrigatórios.</p>') +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 14px">' + CAMPOS.map(c => campoHtml(c, d[c[0]])).join('') + '</div>' +
     (S.erro ? '<p class="erro-msg">' + esc(S.erro) + '</p>' : '') +
@@ -212,6 +233,12 @@ document.addEventListener('click', async ev => {
     case 'editar': { const o = S.ofertas.find(x => x.id === id); S.edit = { ofertaId: id, dados: { ...o } }; break; }
     case 'abrir-achado': { const x = S.achados.find(y => y.id === id); S.edit = { achadoId: ['pendente', 'novo'].includes(x.situacao) ? id : null, nota: x.dados?.observacao, confirmado: x.dados?.confirmado, falta: x.dados?.falta_conferir, ofertaId: x.oferta_id && x.situacao !== 'rejeitado' ? x.oferta_id : null, dados: { ...x.dados }, motivo: x.motivo }; if (x.situacao === 'publicado') { const o = S.ofertas.find(y => y.id === x.oferta_id); if (o) S.edit.dados = { ...o }; } break; }
     case 'fechar': S.edit = null; break;
+    case 'copiar-gpt': {
+      const d = { ...S.edit.dados, ...lerFicha() }, txt = pedidoGPT(d, S.edit.falta);
+      try { await navigator.clipboard.writeText(txt); toast('Pedido copiado. Agora é só colar no ChatGPT.'); }
+      catch (e) { const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); toast('Pedido copiado. Agora é só colar no ChatGPT.'); } catch (e2) { toast('Não consegui copiar. Tenta de novo.'); } t.remove(); }
+      return;
+    }
     case 'publicar': await publicar(); return;
     case 'pendente': S.edit.dados = lerFicha(); S.edit.acao = 'pendente'; break;
     case 'rejeitar': S.edit.dados = lerFicha(); S.edit.acao = 'rejeitar'; break;
