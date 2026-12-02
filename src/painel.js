@@ -1,5 +1,6 @@
 // Painel de curadoria: só quem tem perfis.curador = true consegue gravar (garantido pelas regras do banco).
 import { supa } from './supa.js';
+import { diasDoTexto } from './db-mapa.js';
 import './style.css';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -24,7 +25,7 @@ const CAMPOS = [
   ['so_no_vencimento', 'Resgate só no vencimento', 'bool'],
   ['vencimento', 'Vencimento', 'date'],
   ['pedir_texto', 'Quando dá pra pedir o resgate (texto)', 'text', 'Ex.: Qualquer dia e hora · Qualquer dia útil, até 16h'],
-  ['credito_dias', 'Quando cai na conta (dias úteis; vazio = não confirmado)', 'int'],
+  ['credito_dias', 'Quando cai na conta (dias úteis; vazio = tenta entender pelo texto abaixo)', 'int'],
   ['credito_texto', 'Como cai na conta (texto)', 'text', 'Ex.: Na hora, via Pix pra conta do banco · 1 dia útil depois do pedido (D+1)'],
   ['protecao', 'Proteção', 'text', 'Ex.: FGC: até R$ 250 mil por CPF e instituição'],
   ['condicoes', 'Condições da taxa', 'text'],
@@ -130,6 +131,7 @@ function lerFicha() {
     else if (tipo === 'num' || tipo === 'int') { const s = i.value.trim().replace(/\./g, '').replace(',', '.'); d[k] = s === '' ? null : (tipo === 'int' ? parseInt(s, 10) : parseFloat(s)); }
     else d[k] = i.value.trim() || null;
   }
+  if (d.credito_dias == null) d.credito_dias = diasDoTexto(d.credito_texto); // entende "em até 1 dia útil", "D+1", "na hora"
   return d;
 }
 function validar(d) {

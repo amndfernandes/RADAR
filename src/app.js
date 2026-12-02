@@ -25,8 +25,8 @@ const quandoSolicitar = o => {
 };
 const quandoRecebo = o => {
   const t=(o.creditoTexto||'').trim();
-  if(o.creditoDias==null || !t) return 'Prazo ainda não confirmado';
-  return t.replace(/^Na hora, via Pix pra /i,'Imediatamente via Pix na ').replace(/^Na hora, na /i,'Imediatamente na ').replace(/^Na hora$/i,'Imediatamente')
+  if(!t) return 'Prazo ainda não confirmado';
+  return (t.charAt(0).toUpperCase()+t.slice(1)).replace(/^Na hora, via Pix pra /i,'Imediatamente via Pix na ').replace(/^Na hora, na /i,'Imediatamente na ').replace(/^Na hora$/i,'Imediatamente')
     .replace(/se pedir até/i,'se a solicitação for feita até').replace(/depois do pedido/i,'após a solicitação').replace(/depois do vencimento/i,'após o vencimento');
 };
 const resgateResumo = o => {
@@ -138,16 +138,33 @@ function aliqIR(dias){ return dias<=180 ? .225 : dias<=360 ? .20 : dias<=720 ? .
 // Aporte mensal no começo de cada mês, inclusive o primeiro. O dinheiro só entra na aplicação
 // sempre que o acumulado alcança o aporte mínimo (vale pra cada nova aplicação).
 function projetar(o, ini, men, meses){
+  // Com vencimento fixo (resgate só no vencimento): depois que vence, o dinheiro volta pra conta
+  // e a conta considera 100% do CDI, sem mínimo. Aportes depois do vencimento também vão pra lá.
+  const L = o.lockMeses>0 && meses>o.lockMeses ? o.lockMeses : null;
+  const dep = {base:'CDI', pct:100};
   let invest=0, bruto=0, ir=0, pend=0, inicio=null;
   const aportes=[[0,ini+men]]; for(let k=1;k<meses;k++) aportes.push([k,men]);
   for(const [k,c] of aportes){
+    if(L!==null && k>=L){
+      const v0=(c||0)+pend; pend=0; if(!(v0>0)) continue;
+      if(inicio===null) inicio=k;
+      let v=v0; for(let m=k;m<meses;m++) v*=1+taxaMes(dep,m); ir+=(v-v0)*aliqIR((meses-k)*30); bruto+=v; invest+=v0; continue;
+    }
     pend+=c||0;
     if(!(pend>0 && pend>=(o.min||0))) continue; // cada aplicação precisa alcançar o mínimo
     if(inicio===null) inicio=k;
+    if(L!==null){
+      let v=pend; for(let m=k;m<L;m++) v*=1+taxaMes(o,m);
+      const ir1 = o.isentoIR ? 0 : (v-pend)*aliqIR((L-k)*30);
+      let w=v-ir1; const w0=w; for(let m=L;m<meses;m++) w*=1+taxaMes(dep,m);
+      const ir2=(w-w0)*aliqIR((meses-L)*30);
+      ir+=ir1+ir2; bruto+=w+ir1; invest+=pend; pend=0; continue;
+    }
     let v=pend; for(let m=k;m<meses;m++) v*=1+taxaMes(o,m); const g=v-pend; if(!o.isentoIR) ir+=g*aliqIR((meses-k)*30); bruto+=v; invest+=pend; pend=0;
   }
   return {invest, ir, final:bruto-ir+pend, rend:bruto-ir-invest, inicio, parado:pend};
 }
+const depoisVencTxt = (o, meses) => o.lockMeses>0 && meses>o.lockMeses ? 'Depois do vencimento'+(vencData(o)?', em '+vencData(o):'')+', a conta considera o dinheiro (e os próximos aportes) rendendo 100% do CDI na conta.' : '';
 const mesOrdinal = k => (k+1)+'º mês';
 // Situação da oferta no prazo de comparação
 function situacao(o, meses){
@@ -428,7 +445,7 @@ function cardOferta(o){
     (o.status==='novo'?'<span class="tag tag-novo">Novo</span>':o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
     (st.ok ? '<div class="rend2"><span>Rendimento líquido estimado em '+mesesTxt(meses)+'</span><b>+'+brl(st.pj.rend)+'</b></div>'+
       '<div class="saldo-linha"><span>Saldo líquido estimado ao fim de&nbsp;'+mesesTxt(meses).replace(' ','&nbsp;')+'</span>'+(simPessoal()?'<b>'+brl(st.pj.final)+'</b>':'<span class="link-sim" data-a="simular-meus" role="button" tabindex="0">Simular com meus valores</span>')+'</div>'+
-      (st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
+      (depoisVencTxt(o,meses)?'<p class="nota" style="margin-top:-6px">Vence em '+(vencData(o)||mesesTxt(o.lockMeses))+'. Depois disso, a conta considera 100% do CDI.</p>':'')+(st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
       : '<div class="rend"><b style="font-size:17px;color:var(--verde)">'+esc(st.frase)+'</b></div><p class="nota" style="margin-top:-6px">'+(st.motivo==='prazo'?esc(quandoResgatePrazo(o)):esc(st.sub))+'</p>')+
     '<div class="facts"><div class="fact"><small>Pra começar</small><b>'+brl(o.min)+'</b></div><div class="fact"><small>Resgate</small><b>'+(o.lockMeses?'Só no vencimento':carencia(o)>0?'Após '+Math.round(carencia(o)/30)+' meses, cai '+esc(creditoTxtCurto(o.creditoDias)):(/dia(s)? út/i.test(o.pedir||'') ? 'Qualquer dia útil, cai '+(o.creditoDias===0?'no mesmo dia':esc(creditoTxtCurto(o.creditoDias))) : 'Quando quiser, cai '+esc(creditoTxtCurto(o.creditoDias))))+'</b></div></div>'+
     mud+
@@ -493,7 +510,7 @@ function telaOferta(){
     '<div class="estim">'+(st.ok ? '<div class="est-linha"><p>Rendimento líquido estimado em '+mesesTxt(meses)+'</p><b>+'+brl(pj.rend)+'</b></div>'+
     '<div class="est-linha"><p>Saldo líquido estimado ao fim de '+mesesTxt(meses)+'</p><b class="saldo">'+brl(pj.final)+'</b></div>'+
     '<p class="est-nota">A simulação considera '+(sim.ini?brl0(sim.ini)+' de aplicação inicial e '+brl0(sim.men)+' por mês':brl0(sim.men)+' por mês, sem aplicação inicial')+'. '+(o.isentoIR?'Isento de IR.':'Já descontado o IR.')+'</p>'+
-    (st.inicio>0?'<p class="est-nota">O valor mínimo por aplicação é '+brl0(o.min)+'. Por isso, o dinheiro começa a render no '+mesOrdinal(st.inicio)+'.</p>':'')
+    (depoisVencTxt(o,meses)?'<p class="est-nota">'+esc(depoisVencTxt(o,meses))+'</p>':'')+(st.inicio>0?'<p class="est-nota">O valor mínimo por aplicação é '+brl0(o.min)+'. Por isso, o dinheiro começa a render no '+mesOrdinal(st.inicio)+'.</p>':'')
     : '<p>Estimativa em '+mesesTxt(meses)+'</p><b style="font-size:21px;color:#fff">'+esc(st.frase)+'</b><p class="est-nota">'+(st.motivo==='prazo' ? 'O resgate poderá ser solicitado '+(o.lockMeses>0?(vencData(o)?'no vencimento, em '+vencData(o):'no vencimento'):'após '+carencia(o)+' dias da aplicação')+'. Escolha um prazo de '+mesesTxt(Math.ceil((o.lockMeses>0?o.lockMeses*30:carencia(o))/30))+' ou mais para ver a estimativa.' : esc(st.sub))+'</p>')+
     '<div class="chips" style="margin-top:8px">'+prazoChips().map(m=>'<button class="chip sm" aria-pressed="'+(meses===m)+'" data-a="set-prazo" data-v="'+m+'">'+mesesTxt(m)+'</button>').join('')+'</div></div></div>'+
     '<div class="pad">'+
