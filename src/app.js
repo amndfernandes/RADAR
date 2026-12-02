@@ -1,5 +1,6 @@
 import * as db from './db.js';
 import { corDoBanco, corTexto } from './cores.js';
+import { estimar } from './carteira.js';
 import './style.css';
 
 // ---------- Constantes e utilidades ----------
@@ -108,7 +109,7 @@ function estadoInicial(){
     clock:Date.now(),
     app:{screen:'splash', step:0, tab:'radar', offerId:null, prazo:null, filtro:'tudo', banner:null, erro:null, draft:null, voltarPara:null, editRetorno:false},
     profile:{done:false, explorando:false, nome:'', objetivo:null, metaValor:null, metaMeses:null, guardaAgora:null, guardaMes:null, precisa:null, renda:undefined},
-    offers:[], follows:[], alerts:[], notifs:[], metas:[], sim:{ini:0, men:100}, conta:null, refData:null
+    offers:[], follows:[], alerts:[], notifs:[], metas:[], carteira:[], sim:{ini:0, men:100}, conta:null, refData:null
   };
 }
 
@@ -117,13 +118,13 @@ try { const raw = localStorage.getItem(KEY); S = raw ? JSON.parse(raw) : null; }
 if(!S || !S.app) S = estadoInicial();
 S.clock = Date.now(); S.app.banner = null; S.app.erro = null;
 // Dados da conta vêm do banco; nunca confiar no que ficou salvo no navegador
-S.offers = []; S.conta = null; S.metas = []; S.alerts = []; S.follows = []; S.notifs = [];
+S.offers = []; S.conta = null; S.metas = []; S.alerts = []; S.follows = []; S.notifs = []; S.carteira = [];
 // Garante campos novos em estados salvos por versões antigas
 S = Object.assign(estadoInicial(), S, {app: Object.assign(estadoInicial().app, S.app), profile: Object.assign(estadoInicial().profile, S.profile||{})});
 if(['conta','resumo','alerta'].includes(S.app.screen)) S.app.screen = 'main';
 // Tela do dia: uma vez por dia, na primeira abertura
 if(S.app.screen!=='splash' && S.app.diaVisto!==fData(S.clock)){ S.app.diaVisto=fData(S.clock); S.app.screen='dia'; }
-function salvar(){ try{ const {offers, metas, alerts, follows, notifs, conta, ...resto} = S; localStorage.setItem(KEY, JSON.stringify(resto)); }catch(e){} }
+function salvar(){ try{ const {offers, metas, alerts, follows, notifs, conta, carteira, ...resto} = S; localStorage.setItem(KEY, JSON.stringify(resto)); }catch(e){} }
 
 // ---------- Cálculos ----------
 function taxaAnual(o, m){
@@ -258,9 +259,6 @@ function avaliar(o){
     const nec = mensalNecessario(o, p.metaValor, p.guardaAgora, mm), simples = Math.max(0, (p.metaValor-(p.guardaAgora||0))/mm);
     if(nec!=null && simples-nec>=1) itens.push({t:'ok', txt:'Com o rendimento daqui, guardando cerca de '+brl0(nec)+' por mês você chega nos '+brl0(p.metaValor)+' em '+mesesTxt(mm)+'. Sem rendimento, seriam '+brl0(Math.ceil(simples))+'.'});
   }
-  // aviso de renda (só com meta, renda informada e acima de 20%)
-  const rm = p.done ? rendaMid() : null;
-  if(rm && p.guardaMes>0){ const pc = Math.round(p.guardaMes/rm*100); if(pc>20) aviso='Os '+brl0(p.guardaMes)+' por mês são cerca de '+pc+'% da sua renda mensal estimada.'; }
   return {cabe: p.done ? cabe : null, itens, aviso};
 }
 
@@ -293,6 +291,7 @@ const IC = {
   seguindo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 4h12v16l-6-4-6 4z"/></svg>',
   sino:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
   voce:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  carteira:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="4" y="8" width="16" height="11" rx="2.5"/><circle cx="16" cy="13.5" r="1.3" fill="currentColor"/></svg>',
   voltar:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>'
 };
 const logo = (n, corOferta) => { const i=instInfo(n); const cor=(/^#[0-9a-f]{6}$/i.test(corOferta||'')?corOferta:null)||corDoBanco(n)||i.cor; return '<span class="logo" style="background:'+cor+';color:'+corTexto(cor)+'">'+esc(i.s)+'</span>'; };
@@ -433,8 +432,7 @@ function telaResumo(){
     '<p class="ajuda">Ela fica em Você, em “Minhas metas”. Dá pra acompanhar e atualizar o valor guardado quando quiser.</p>'+
     '<div class="stack">'+item('Meta', metaTxt(p,obj),0)+cardProjecaoMeta(p)+
     item('Guardando', brl0(p.guardaMes||0)+' por mês'+(p.guardaAgora?' · '+brl0(p.guardaAgora)+' já guardados':''),2)+
-    item('Se precisar antes', pr?precisaLabel(pr):'—',3)+
-    '<div class="resumo-item"><div><small>Renda (vale pra todas as metas)</small><b>'+(r?r.label:'Não informada')+'</b></div><button class="btn-txt" data-a="ob-edit" data-v="4">Editar</button></div></div></div>'+
+    item('Se precisar antes', pr?precisaLabel(pr):'—',3)+'</div></div>'+
     '<div class="rodape-fixo"><button class="btn btn-pri" data-a="ctx-meta" data-id="'+(m?m.id:'')+'">Ver opções pra essa meta</button>'+
     '<div class="row" style="flex-wrap:nowrap"><button class="btn btn-claro btn-sm" style="flex:1" data-a="ver-meta" data-id="'+(m?m.id:'')+'">Ver em Minhas metas</button><button class="btn btn-claro btn-sm" style="flex:1" data-a="novo-alerta" data-from="resumo">Criar alerta</button></div></div></div>';
 }
@@ -558,7 +556,7 @@ function telaOferta(){
       '<div><dt>Fonte</dt><dd>'+esc(o.fonteNome||'Página oficial')+'<br><a class="nota" href="'+esc(o.fonte)+'" target="_blank" rel="noopener">'+esc(o.fonte.replace(/^https?:\/\//,''))+'</a></dd></div>'+
       '<div><dt>Conferido em</dt><dd>'+fDataHora(o.conferido)+'</dd></div>'+
     '</dl></div>'+
-    '<div class="stack"><button class="btn '+(seg?'btn-claro':'btn-pri')+'" data-a="seguir" data-id="'+o.id+'">'+(seg?'Seguindo ✓ (toque pra deixar de seguir)':'Seguir este '+tipoLabel(o).toLowerCase())+'</button>'+
+    '<div class="stack"><button class="btn btn-claro" data-a="cart-de-oferta" data-id="'+o.id+'">Coloquei dinheiro aqui</button><button class="btn '+(seg?'btn-claro':'btn-pri')+'" data-a="seguir" data-id="'+o.id+'">'+(seg?'Seguindo ✓ (toque pra deixar de seguir)':'Seguir este '+tipoLabel(o).toLowerCase())+'</button>'+
     '<button class="btn btn-claro" data-a="alerta-parecido" data-id="'+o.id+'">Criar alerta parecido</button></div>'+
     '<p class="nota">Seguindo, você recebe aviso de qualquer mudança nesta oferta.</p></div>';
 }
@@ -590,27 +588,129 @@ function cardMeta(m){
       : '<button class="btn btn-pri btn-sm" data-a="meta-atualizar" data-id="'+m.id+'">Atualizar valor guardado</button>')+
     '<div class="row"><button class="btn btn-claro btn-sm" data-a="ctx-meta" data-id="'+m.id+'">Ver opções</button><button class="btn btn-claro btn-sm" data-a="meta-editar" data-id="'+m.id+'">Editar meta</button></div></div>';
 }
+// ---------- Minha carteira ----------
+const hojeISO = () => new Date(Date.now()-3*36e5).toISOString().slice(0,10);
+const dBR = s => s ? s.split('-').reverse().join('/') : '';
+const fNum = v => Number(v||0).toLocaleString('pt-BR');
+const chaveCart = a => a.ofertaId || (a.inst+'|'+a.nome).toLowerCase();
+function novoDraftCart(){ return {escolha:'', outro:false, inst:'', nome:'', tipo:'caixinha', base:'CDI', taxa:null, vencimento:'', ir:'sim', valor:null, aplicadoEm:hojeISO()}; }
+function draftDeOferta(o){
+  return {escolha:o.id, outro:false, ofertaId:o.id, inst:o.inst, nome:o.nome, tipo:o.tipo, cor:o.cor, base:o.base, pct:o.pct, taxaFixa:o.taxaFixa,
+    promoMeses:o.promoMeses, pctDepois:o.pctDepois, limite:o.limite, pctAcima:o.pctAcima, isentoIR:!!o.isentoIR,
+    taxa: o.base==='CDI' ? o.pct : o.taxaFixa, vencimento:o.tipo==='caixinha'?'':(o.vencimento||''), ir:o.isentoIR?'nao':'sim', valor:null, aplicadoEm:hojeISO()};
+}
+function draftDeAplicacao(a){
+  const o=a.ofertaId && S.offers.find(x=>x.id===a.ofertaId);
+  return Object.assign({}, a, {escolha:o?o.id:'outro', outro:!o, taxa: a.base==='CDI' ? a.pct : a.taxaFixa, vencimento:a.vencimento||'', ir:a.isentoIR?'nao':'sim'});
+}
+// Cofrinho ligado a uma oferta do Radar usa a taxa de hoje; CDB e Tesouro ficam com a taxa anotada (contratada)
+function taxaDaAplicacao(a){
+  const o=a.ofertaId && S.offers.find(x=>x.id===a.ofertaId);
+  if(o && o.tipo==='caixinha') return Object.assign({}, a, {base:o.base, pct:o.pct, taxaFixa:o.taxaFixa, promoMeses:o.promoMeses, pctDepois:o.pctDepois, limite:o.limite, pctAcima:o.pctAcima, isentoIR:!!o.isentoIR});
+  return a;
+}
+const taxaAplTxt = a => a.base==='Pre' ? fNum(a.taxaFixa)+'% ao ano' : a.base==='IPCA' ? 'IPCA + '+fNum(a.taxaFixa)+'%' : a.base==='Selic' ? 'Selic'+(a.taxaFixa?' + '+fNum(a.taxaFixa)+'%':'') : fNum(a.pct)+'% do CDI';
+function calcCarteira(){
+  const ref={cdi:CDI, selic:SELIC||CDI, ipca:IPCA||0}, hoje=hojeISO(), usado={}, grupos=new Map();
+  S.carteira.slice().sort((a,b)=>a.aplicadoEm<b.aplicadoEm?-1:a.aplicadoEm>b.aplicadoEm?1:0).forEach(a=>{
+    let p=taxaDaAplicacao(a); const k=chaveCart(a);
+    // o teto (ex.: 115% até R$ 5 mil) vale pra soma do que está naquele cofrinho, por ordem de depósito
+    if(p.limite!=null && p.limite>0){ const resto=Math.max(0, p.limite-(usado[k]||0)); usado[k]=(usado[k]||0)+a.valor; p=Object.assign({},p,{limite:resto}); }
+    const e=estimar(p, ref, hoje);
+    if(!grupos.has(k)) grupos.set(k, {k, inst:a.inst, nome:a.nome, cor:a.cor, p:taxaDaAplicacao(a), itens:[], valor:0, saldo:0, rendeu:0, porDia:0, liquido:0, acima:0});
+    const g=grupos.get(k); g.itens.push({a, e}); g.valor+=a.valor; g.saldo+=e.saldo; g.rendeu+=e.rendeu; g.porDia+=e.porDia; g.liquido+=e.liquido; g.acima+=e.acimaDoLimite;
+  });
+  const gs=[...grupos.values()].sort((x,y)=>y.saldo-x.saldo);
+  const tot=gs.reduce((t,g)=>({valor:t.valor+g.valor, saldo:t.saldo+g.saldo, rendeu:t.rendeu+g.rendeu, porDia:t.porDia+g.porDia, liquido:t.liquido+g.liquido}), {valor:0,saldo:0,rendeu:0,porDia:0,liquido:0});
+  return {gs, tot};
+}
+function cardGrupoCart(g){
+  const p=g.p, venceu=g.itens.every(x=>x.e.venceu);
+  const varias=g.itens.length>1;
+  return '<div class="alerta-card cart-item">'+
+    '<div class="of-top">'+logo(g.inst, g.cor)+'<div class="nm"><small>'+esc(g.inst)+' · '+esc(taxaAplTxt(p))+(p.limite?' até '+brl0(p.limite):'')+'</small><b>'+esc(g.nome)+'</b></div></div>'+
+    '<div class="cart-nums"><div><small>Hoje</small><b>'+brl(g.saldo)+'</b></div><div><small>Rendeu</small><b class="pos">+'+brl(g.rendeu)+'</b></div><div><small>Por dia útil</small><b>'+(venceu?'—':'~'+brl(g.porDia))+'</b></div></div>'+
+    (venceu?'<p class="nota">Venceu: o dinheiro já deve ter voltado pra sua conta no banco. Se for o caso, tire daqui e anote onde ele foi parar.</p>':'')+
+    (g.acima>0?'<p class="cart-dica">Aqui os '+fNum(p.pct)+'% valem até '+brl0(p.limite)+'. Os '+brl0(g.acima)+' de cima rendem '+fNum(p.pctAcima??100)+'% do CDI. Dá pra levar esse resto pra outro lugar que pague mais.</p>':'')+
+    '<div class="cart-lista">'+g.itens.map(({a,e})=>'<div class="cart-linha"><span>'+brl(a.valor)+' em '+dBR(a.aplicadoEm)+(a.vencimento?' · vence '+dBR(a.vencimento):'')+'</span><button class="btn-txt" data-a="cart-editar" data-id="'+a.id+'">Editar</button></div>').join('')+'</div>'+
+    '<button class="btn-txt" style="align-self:flex-start" data-a="cart-mais" data-id="'+g.itens[0].a.id+'">+ Coloquei mais aqui</button>'+
+    (varias?'':'')+'</div>';
+}
+function formCart(){
+  const d=S.app.cartDraft, o=d.ofertaId && S.offers.find(x=>x.id===d.ofertaId);
+  const ofs=S.offers.slice().sort((a,b)=>(a.inst+a.nome).localeCompare(b.inst+b.nome,'pt-BR'));
+  const sel=(id,path,val,opts)=>'<select class="txt" id="'+id+'" data-bind="'+path+'">'+opts.map(([v,l])=>'<option value="'+v+'"'+(String(val)===v?' selected':'')+'>'+l+'</option>').join('')+'</select>';
+  const campo=(id,lbl,html,ajuda)=>'<div class="campo"><label for="'+id+'">'+lbl+'</label>'+html+(ajuda?'<p class="nota">'+ajuda+'</p>':'')+'</div>';
+  const pedeTaxa = d.outro || (o && o.tipo!=='caixinha');
+  return '<div class="alerta-card cart-form"><h3 style="font-size:17px">'+(d.id?'Editar aplicação':'Anotar uma aplicação')+'</h3>'+
+    campo('c-of','Onde você colocou?','<select class="txt" id="c-of" data-a-change="cart-oferta"><option value="">Escolha</option>'+ofs.map(x=>'<option value="'+x.id+'"'+(d.escolha===x.id?' selected':'')+'>'+esc(x.inst+' · '+x.nome)+'</option>').join('')+'<option value="outro"'+(d.outro?' selected':'')+'>Outro lugar (não está no Radar)</option></select>')+
+    (d.outro ? campo('c-inst','Banco','<input class="txt" id="c-inst" data-bind="app.cartDraft.inst" value="'+esc(d.inst||'')+'" placeholder="Ex.: Banco Inter">')+
+      campo('c-nome','Nome','<input class="txt" id="c-nome" data-bind="app.cartDraft.nome" value="'+esc(d.nome||'')+'" placeholder="Ex.: CDB 2 anos">')+
+      campo('c-tipo','Tipo',sel('c-tipo','app.cartDraft.tipo',d.tipo,TIPOS.map(([v,l])=>[v,l.replace(/s e /,' / ').replace(/s$/,'')])))+
+      campo('c-base','Como rende',sel('c-base','app.cartDraft.base',d.base,[['CDI','% do CDI'],['Pre','Prefixado (% ao ano)'],['IPCA','IPCA + taxa'],['Selic','Selic + taxa']])) : '')+
+    (o && o.tipo==='caixinha' ? '<p class="nota">Rende '+esc(taxaAplTxt(o))+(o.limite?' até '+brl0(o.limite)+' (o que passar rende '+fNum(o.pctAcima??100)+'%)':'')+'. Se a taxa mudar no Radar, a carteira acompanha.</p>' : '')+
+    (pedeTaxa ? campo('c-taxa','Taxa que você contratou','<input class="txt" id="c-taxa" inputmode="decimal" data-bind="app.cartDraft.taxa" data-num="1" value="'+(d.taxa!=null?String(d.taxa).replace('.',','):'')+'" placeholder="Ex.: 102">','Só o número: 102 se for 102% do CDI, 14 se for 14% ao ano, 7,5 se for IPCA + 7,5%.')+
+      campo('c-venc','Vencimento <span style="font-weight:500;color:var(--tinta-2)">(se tiver)</span>','<input class="txt" id="c-venc" type="date" data-bind="app.cartDraft.vencimento" value="'+esc(d.vencimento||'')+'">') : '')+
+    (d.outro ? campo('c-ir','Paga IR?',sel('c-ir','app.cartDraft.ir',d.ir,[['sim','Sim'],['nao','Não (LCI, LCA)']])) : '')+
+    campo('c-valor','Quanto você colocou?',moneyInput('c-valor','app.cartDraft.valor',d.valor,'0'))+
+    campo('c-data','Quando?','<input class="txt" id="c-data" type="date" max="'+hojeISO()+'" data-bind="app.cartDraft.aplicadoEm" value="'+esc(d.aplicadoEm||'')+'">','Se você colocou dinheiro em dias diferentes, anote cada depósito separado. A conta fica mais certinha.')+
+    (S.app.erro?'<p class="erro-msg">'+esc(S.app.erro)+'</p>':'')+
+    '<div class="row"><button class="btn btn-pri btn-sm" data-a="cart-salvar">Salvar</button><button class="btn btn-claro btn-sm" data-a="cart-cancelar">Cancelar</button></div>'+
+    (d.id?'<button class="btn-txt" style="align-self:flex-start;color:#B4421C" data-a="cart-excluir">Tirei esse dinheiro (apagar da carteira)</button>':'')+'</div>';
+}
+function salvarCart(){
+  const d=S.app.cartDraft, o=d.ofertaId && S.offers.find(x=>x.id===d.ofertaId);
+  if(!d.escolha) return void (S.app.erro='Escolha onde você colocou o dinheiro.');
+  if(d.outro && !(d.inst||'').trim()) return void (S.app.erro='Coloque o nome do banco.');
+  if(d.outro && !(d.nome||'').trim()) return void (S.app.erro='Dê um nome pra aplicação, tipo "CDB 2 anos".');
+  const pedeTaxa = d.outro || (o && o.tipo!=='caixinha');
+  if(pedeTaxa && !(d.taxa>=0) && d.base!=='Selic') return void (S.app.erro='Coloque a taxa, só o número.');
+  if(!(d.valor>0)) return void (S.app.erro='Coloque quanto você colocou.');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d.aplicadoEm||'') || d.aplicadoEm>hojeISO()) return void (S.app.erro='Coloque a data em que você colocou o dinheiro (hoje ou antes).');
+  const a={id:d.id||crypto.randomUUID(), ofertaId:o?o.id:null, inst:(d.inst||'').trim(), nome:(d.nome||'').trim(), tipo:d.tipo, cor:d.cor||null,
+    base:d.base, pct:d.pct, taxaFixa:d.taxaFixa, promoMeses:d.promoMeses||null, pctDepois:d.pctDepois, limite:d.limite, pctAcima:d.pctAcima,
+    isentoIR:d.outro ? d.ir==='nao' : !!d.isentoIR, vencimento:d.vencimento||null, valor:Math.round(d.valor*100)/100, aplicadoEm:d.aplicadoEm};
+  if(pedeTaxa){ const t=d.taxa||0; if(a.base==='CDI'){ a.pct=t; a.taxaFixa=null; } else { a.taxaFixa=t; a.pct=100; } }
+  if(d.outro){ a.promoMeses=null; a.pctDepois=null; a.limite=null; a.pctAcima=null; }
+  const i=S.carteira.findIndex(x=>x.id===a.id); if(i>=0) S.carteira[i]=a; else S.carteira.push(a);
+  db.salvarAplicacao(a); S.app.cartDraft=null; toast('Anotado na sua carteira.');
+}
+function telaCarteira(){
+  const topo=cabTab('<h2>Minha carteira</h2>','<small>Anote quanto você colocou em cada lugar. O Radar estima quanto está rendendo.</small>');
+  const aviso='<p class="cart-aviso">São estimativas feitas com as taxas que o Radar acompanha. Diferenças pequenas, de centavos, são normais (até cerca de 1% do rendimento), porque cada banco conta os dias e os feriados do seu jeito. O valor que vale é o do app do banco.</p>';
+  if(!S.conta) return '<div class="pad">'+topo+'<p class="vazio">Guarde aqui quanto você colocou em cada cofrinho, CDB ou Tesouro, e veja quanto está rendendo todo dia.<br><br>Dica: muitos cofrinhos só pagam a taxa maior até R$ 5 mil. Dividir entre vários ajuda a render mais.</p><button class="btn btn-pri" data-a="cart-nova">Criar conta pra montar minha carteira</button></div>';
+  if(S.app.cartDraft) return '<div class="pad">'+topo+formCart()+'</div>';
+  if(!S.carteira.length) return '<div class="pad">'+topo+'<p class="vazio">Sua carteira está vazia. Anote quanto você colocou em cada cofrinho, CDB ou Tesouro, e o Radar calcula quanto está rendendo todo dia.<br><br>Dica: muitos cofrinhos só pagam a taxa maior até R$ 5 mil. Dividir entre vários ajuda a render mais.</p><button class="btn btn-pri" data-a="cart-nova">+ Anotar uma aplicação</button></div>';
+  const {gs, tot}=calcCarteira();
+  return '<div class="pad">'+topo+
+    '<div class="cart-resumo"><small>Na carteira hoje (estimado)</small><b class="tot">'+brl(tot.saldo)+'</b>'+
+      '<div class="cart-res-linha"><span>Você colocou</span><b>'+brl(tot.valor)+'</b></div>'+
+      '<div class="cart-res-linha"><span>Rendeu até agora</span><b class="pos">+'+brl(tot.rendeu)+'</b></div>'+
+      '<div class="cart-res-linha"><span>Rendendo por dia útil</span><b>~'+brl(tot.porDia)+'</b></div>'+
+      '<p class="nota-clara">Se tirasse tudo hoje: cerca de '+brl(tot.liquido)+', já com o IR descontado.</p></div>'+
+    gs.map(cardGrupoCart).join('')+
+    '<button class="btn btn-pri" data-a="cart-nova">+ Anotar uma aplicação</button>'+aviso+'</div>';
+}
 function telaVoce(){
   const r=RENDAS.find(o=>o.id===S.profile.renda);
   const nm=primeiroNome();
-  return '<div class="pad">'+cabTab('<h2>Você'+(nm?', '+esc(nm):'')+'</h2>','<small>Edite suas respostas quando quiser. Elas ajudam o Radar a destacar oportunidades que fazem sentido pra você.</small>')+
+  return '<div class="pad">'+cabTab('<h2>Você'+(nm?', '+esc(nm):'')+'</h2>','<small>Suas metas e sua conta.</small>')+
     '<div class="sec-h"><h2 style="font-size:19px">Minhas metas</h2></div>'+
     (S.metas.length ? S.metas.map(cardMeta).join('') : '<p class="vazio">Nenhuma meta ainda. Dá pra explorar o Radar livre ou criar uma meta quando quiser.</p>')+
     '<button class="btn btn-claro" data-a="ob-start">+ Nova meta</button>'+
-    '<div class="sec-h" style="margin-top:6px"><h2 style="font-size:19px">Sobre você</h2></div>'+
+    '<div class="sec-h" style="margin-top:6px"><h2 style="font-size:19px">Sua conta</h2></div>'+
     (S.conta
       ? '<div class="resumo-item"><div><small>Conta</small><b>'+esc(S.conta.nome)+'</b><small style="font-weight:500">'+esc(S.conta.email)+'</small></div><button class="btn-txt" data-a="conta-sair">Sair</button></div>'
-      : '<div class="resumo-item"><div><small>Conta</small><b>Você está sem conta</b></div><button class="btn-txt" data-a="conta-abrir">Criar conta</button></div>')+
-    '<div class="resumo-item"><div><small>Renda por mês</small><b>'+(r?r.label:'Não informada')+'</b></div><button class="btn-txt" data-a="perfil-edit" data-v="4">'+(r?'Editar':'Adicionar')+'</button></div></div>';
+      : '<div class="resumo-item"><div><small>Conta</small><b>Você está sem conta</b></div><button class="btn-txt" data-a="conta-abrir">Criar conta</button></div>')+'</div>';
 }
 function telaMain(){
   const t=S.app.tab;
-  return t==='seguindo'?telaSeguindo():t==='alertas'?telaAlertas():t==='voce'?telaVoce():telaRadar();
+  return t==='seguindo'?telaSeguindo():t==='alertas'?telaAlertas():t==='voce'?telaVoce():t==='carteira'?telaCarteira():telaRadar();
 }
 function navBar(){
   const unread=S.notifs.filter(n=>!n.read).length, t=S.app.tab;
   const b=(id,l,ic,badge)=>'<button data-a="tab" data-v="'+id+'" aria-current="'+(t===id&&S.app.screen==='main'?'page':'false')+'">'+ic+l+(badge?'<span class="badge">'+badge+'</span>':'')+'</button>';
-  return '<nav class="nav">'+b('radar','Explorar',IC.radar)+b('seguindo','Seguindo',IC.seguindo,S.follows.length||0)+b('alertas','Alertas',IC.sino,unread)+b('voce','Você',IC.voce)+'</nav>';
+  return '<nav class="nav">'+b('radar','Explorar',IC.radar)+b('carteira','Carteira',IC.carteira)+b('seguindo','Seguindo',IC.seguindo,S.follows.length||0)+b('alertas','Alertas',IC.sino,unread)+b('voce','Você',IC.voce)+'</nav>';
 }
 function renderApp(){
   const sc=S.app.screen;
@@ -674,6 +774,8 @@ document.addEventListener('input', e=>{
 document.addEventListener('change', e=>{
   if(e.target.matches('[data-a-change="ordem"]')){ S.app.ordem=e.target.value; render(); return; }
   if(e.target.matches('[data-a-change="finst"]')){ S.app.fInst=e.target.value; render(); return; }
+  if(e.target.matches('[data-a-change="cart-oferta"]')){ const v=e.target.value, d=S.app.cartDraft; const base={valor:d.valor, aplicadoEm:d.aplicadoEm};
+    const o=S.offers.find(x=>x.id===v); S.app.cartDraft=Object.assign(o?draftDeOferta(o):Object.assign(novoDraftCart(), {outro:v==='outro', escolha:v}), base); render(); return; }
 });
 function abrirOferta(id, de){ S.app.voltarPara = de || {screen:'main', tab:S.app.tab}; S.app.offerId=id; S.app.screen='oferta'; }
 function obValidar(){
@@ -716,6 +818,7 @@ function retomarAcao(){
   if(p.tipo==='meta'){ salvarMeta(); S.app.screen='resumo'; }
   else if(p.tipo==='seguir'){ if(!S.follows.includes(p.id)){ S.follows.push(p.id); db.seguir(p.id, true); } S.app.screen='oferta'; S.app.offerId=p.id; toast('Seguindo. Te aviso de qualquer mudança nesta oferta.'); }
   else if(p.tipo==='alerta'){ salvarAlerta(); }
+  else if(p.tipo==='carteira'){ S.app.screen='main'; S.app.tab='carteira'; const o=p.id&&S.offers.find(x=>x.id===p.id); S.app.cartDraft = o ? draftDeOferta(o) : novoDraftCart(); }
   else if(p.tipo==='simular'){ S.app.screen='main'; S.app.tab='radar'; S.app.editSim=true; S.app.rolarSim=true; }
 }
 function salvarMeta(){
@@ -771,7 +874,7 @@ document.addEventListener('click', e=>{
       });
       return;
     }
-    case 'conta-sair': db.sair().then(()=>{ S.conta=null; S.metas=[]; S.alerts=[]; S.follows=[]; S.notifs=[]; S.simInformado=false; S.app.contexto=null; S.app.screen='main'; S.app.tab='radar'; toast('Você saiu da conta.'); render(); }); return;
+    case 'conta-sair': db.sair().then(()=>{ S.conta=null; S.metas=[]; S.alerts=[]; S.follows=[]; S.notifs=[]; S.carteira=[]; S.simInformado=false; S.app.contexto=null; S.app.screen='main'; S.app.tab='radar'; toast('Você saiu da conta.'); render(); }); return;
     case 'sim-edit': S.app.editSim=true; break;
     case 'nome-edit': S.app.editNome=true; break;
     case 'nome-ok': S.profile.nome=(S.profile.nome||'').trim(); S.app.editNome=false; break;
@@ -784,7 +887,7 @@ document.addEventListener('click', e=>{
     case 'meta-cancelar': S.app.atualizandoMeta=null; break;
     case 'meta-salvar-guardado': { const m=S.metas.find(x=>x.id===id); const n=num(document.getElementById('u-'+id).value); if(n==null){ S.app.erro='Coloca o total que você já separou, mesmo que seja R$ 0.'; break; } m.guardado=n; m.atualizadoEm=S.clock; db.salvarMeta(m); S.app.atualizandoMeta=null; S.app.destaqueMeta=id; toast('Valor guardado atualizado: '+brl0(n)+' de '+brl0(m.metaValor)+'.'); break; }
     case 'meta-editar': { const m=S.metas.find(x=>x.id===id); Object.assign(S.profile,{objetivo:m.objetivo, metaNome:m.nome, metaValor:m.metaValor, metaMeses:m.metaMeses, guardaAgora:m.guardado, guardaMes:m.guardaMes, precisa:m.precisa}); S.app.metaEditId=id; S.app.obTemRenda=false; S.app.obPedeNome=false; S.app.editRetorno=false; S.app.editRetornoResumo=false; S.app.screen='ob'; S.app.step=0; break; }
-    case 'ob-start': Object.assign(S.profile,{objetivo:null, metaNome:'', metaValor:null, metaMeses:null, guardaAgora:null, guardaMes:null, precisa:null}); S.app.metaEditId=null; S.app.obTemRenda = S.profile.renda===undefined; S.app.obPedeNome = false; S.app.screen='ob'; S.app.step=0; S.app.editRetorno=false; S.app.editRetornoResumo=false; break;
+    case 'ob-start': Object.assign(S.profile,{objetivo:null, metaNome:'', metaValor:null, metaMeses:null, guardaAgora:null, guardaMes:null, precisa:null}); S.app.metaEditId=null; S.app.obTemRenda = false; // pergunta da renda saiu (pedido de 02/12) S.app.obPedeNome = false; S.app.screen='ob'; S.app.step=0; S.app.editRetorno=false; S.app.editRetornoResumo=false; break;
     case 'ob-back':
       if(S.app.editRetorno){ S.app.editRetorno=false; S.app.screen='main'; S.app.tab='voce'; break; }
       if(S.app.step===2 && S.profile.objetivo==='semmeta') S.app.step=0; else if(S.app.step>0) S.app.step--; else S.app.screen = 'main'; break;
@@ -828,6 +931,13 @@ document.addEventListener('click', e=>{
     case 'oferta-voltar': { const vp=S.app.voltarPara||{screen:'main',tab:'radar'}; S.app.screen=vp.screen; S.app.tab=vp.tab; break; }
     case 'abrir-aviso': { const n=S.notifs.find(x=>x.id===id); if(!n.read){ n.read=true; db.marcarLido(id); } S.app.banner=null; abrirOferta(n.offerId, {screen:'main', tab:S.app.screen==='main'?S.app.tab:'alertas'}); break; }
     case 'seguir': { if(S.follows.includes(id)){ S.follows=S.follows.filter(x=>x!==id); db.seguir(id, false); } else if(exigeConta({tipo:'seguir', id})) {} else { S.follows.push(id); db.seguir(id, true); toast('Seguindo. Te aviso de qualquer mudança nesta oferta.'); } break; }
+    case 'cart-nova': if(exigeConta({tipo:'carteira'})) break; S.app.cartDraft=novoDraftCart(); S.app.tab='carteira'; S.app.screen='main'; break;
+    case 'cart-de-oferta': { if(exigeConta({tipo:'carteira', id})) break; const o=S.offers.find(x=>x.id===id); S.app.cartDraft=draftDeOferta(o); S.app.screen='main'; S.app.tab='carteira'; break; }
+    case 'cart-editar': { const ap=S.carteira.find(x=>x.id===id); if(ap) S.app.cartDraft=draftDeAplicacao(ap); break; }
+    case 'cart-mais': { const ap=S.carteira.find(x=>x.id===id); if(ap){ const d=draftDeAplicacao(ap); delete d.id; d.valor=null; d.aplicadoEm=hojeISO(); S.app.cartDraft=d; } break; }
+    case 'cart-cancelar': S.app.cartDraft=null; break;
+    case 'cart-salvar': salvarCart(); break;
+    case 'cart-excluir': { const d=S.app.cartDraft; if(d && d.id){ S.carteira=S.carteira.filter(x=>x.id!==d.id); db.excluirAplicacao(d.id); toast('Tirei da sua carteira.'); } S.app.cartDraft=null; break; }
     default: return;
   }
   fim();
@@ -857,7 +967,7 @@ function aposLogin(u, saud){
   S.conta = {nome:u.nome, email:u.email};
   S.app.authForm = null;
   db.carregarUsuario().then(d=>{
-    Object.assign(S, {metas:d.metas, alerts:d.alertas, follows:d.seguindo, notifs:d.avisos});
+    Object.assign(S, {metas:d.metas, alerts:d.alertas, follows:d.seguindo, notifs:d.avisos, carteira:d.carteira||[]});
     if(d.perfil){
       if(d.perfil.renda_faixa!==undefined && d.perfil.renda_faixa!==null) S.profile.renda=d.perfil.renda_faixa;
       if(d.perfil.sim_mensal!=null){ S.sim={ini:Number(d.perfil.sim_inicial)||0, men:Number(d.perfil.sim_mensal)||0}; S.simInformado=true; }
@@ -877,6 +987,6 @@ async function iniciar(){
   }catch(err){ console.error(err); toast('Não consegui carregar as ofertas. Confira sua conexão.'); }
   const u = await db.usuarioAtual();
   if(u){ aposLogin(u, null); } else render();
-  db.aoMudarSessao(u2=>{ if(!u2 && S.conta){ S.conta=null; S.metas=[]; S.alerts=[]; S.follows=[]; S.notifs=[]; render(); } });
+  db.aoMudarSessao(u2=>{ if(!u2 && S.conta){ S.conta=null; S.metas=[]; S.alerts=[]; S.follows=[]; S.notifs=[]; S.carteira=[]; render(); } });
 }
 iniciar();

@@ -20,6 +20,8 @@ const CAMPOS = [
   ['taxa_fixa', 'Taxa contratada % a.a. (o número do prefixado, ou o que vem depois do + no IPCA+ e Selic+)', 'num'],
   ['promo_meses', 'Promoção: por quantos meses vale o % acima', 'int'],
   ['pct_depois', 'Promoção: % depois que acaba', 'num'],
+  ['limite_valor', 'Teto do rendimento: o % vale até quantos reais (ex.: 5000; vazio = sem teto)', 'num'],
+  ['pct_acima', 'O que passar do teto rende quanto (% do CDI; vazio = 100)', 'num'],
   ['rende_depois', 'Depois do vencimento: quanto rende o saldo da conta (% do CDI; vazio = 100)', 'num'],
   ['isento_ir', 'Isento de IR (LCI/LCA)', 'bool'],
   ['carencia_dias', 'Carência: dias até poder pedir o resgate', 'int'],
@@ -35,7 +37,7 @@ const CAMPOS = [
   ['fonte_nome', 'Nome da fonte (ex.: Página oficial do produto)', 'text'],
 ];
 const OBRIG = ['instituicao', 'nome', 'tipo', 'minimo', 'indexador', 'pct', 'fonte_url'];
-const COMPARAR = { minimo: 'Aporte mínimo', pct: '% do indexador', taxa_fixa: 'Taxa fixa', pct_depois: '% depois da promoção', promo_meses: 'Meses de promoção', carencia_dias: 'Carência (dias)', credito_dias: 'Prazo de crédito', vencimento: 'Vencimento', isento_ir: 'Isenção de IR', so_no_vencimento: 'Só no vencimento' };
+const COMPARAR = { minimo: 'Aporte mínimo', pct: '% do indexador', taxa_fixa: 'Taxa fixa', pct_depois: '% depois da promoção', promo_meses: 'Meses de promoção', limite_valor: 'Teto do rendimento', pct_acima: '% acima do teto', carencia_dias: 'Carência (dias)', credito_dias: 'Prazo de crédito', vencimento: 'Vencimento', isento_ir: 'Isenção de IR', so_no_vencimento: 'Só no vencimento' };
 
 const S = { usuario: null, curador: false, aba: 'revisar', ofertas: [], achados: [], edit: null, erro: null, ocupado: false };
 

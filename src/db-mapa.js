@@ -28,6 +28,7 @@ export function ofertaParaTela(r, mudancas = []) {
     lockMeses: lock ? Math.max(1, Math.round(diasVenc / 30.44)) : 0,
     carenciaDias: lock ? diasVenc : r.carencia_dias,
     rendeDepois: n(r.rende_depois),
+    limite: n(r.limite_valor), pctAcima: n(r.pct_acima), vencimento: r.vencimento || null,
     creditoDias: r.credito_dias ?? diasDoTexto(r.credito_texto),
     pedir: lock ? 'Só no vencimento (' + dataBR(r.vencimento) + ')' : (r.pedir_texto || ''),
     creditoTexto: r.credito_texto || '',
@@ -38,3 +39,17 @@ export function ofertaParaTela(r, mudancas = []) {
   };
 }
 
+
+// Linha da tabela carteira <-> formato do app
+export const aplicacaoParaTela = r => ({
+  id: r.id, ofertaId: r.oferta_id, inst: r.instituicao, nome: r.nome, tipo: r.tipo, cor: r.cor,
+  base: r.indexador, pct: n(r.pct), taxaFixa: n(r.taxa_fixa), promoMeses: r.promo_meses, pctDepois: n(r.pct_depois),
+  limite: n(r.limite_valor), pctAcima: n(r.pct_acima), isentoIR: !!r.isento_ir, vencimento: r.vencimento,
+  valor: n(r.valor), aplicadoEm: r.aplicado_em,
+});
+export const aplicacaoParaBanco = (a, usuarioId) => ({
+  id: a.id, usuario_id: usuarioId, oferta_id: a.ofertaId || null, instituicao: a.inst, nome: a.nome, tipo: a.tipo || null, cor: a.cor || null,
+  indexador: a.base, pct: a.pct ?? null, taxa_fixa: a.taxaFixa ?? null, promo_meses: a.promoMeses || null, pct_depois: a.pctDepois ?? null,
+  limite_valor: a.limite || null, pct_acima: a.pctAcima ?? null, isento_ir: !!a.isentoIR, vencimento: a.vencimento || null,
+  valor: a.valor, aplicado_em: a.aplicadoEm, atualizado_em: new Date().toISOString(),
+});

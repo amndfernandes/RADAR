@@ -1,7 +1,7 @@
 // Camada de dados do app: converte as tabelas do Supabase para o formato usado nas telas.
 import { supa } from './supa.js';
 
-import { ofertaParaTela, ms, n } from './db-mapa.js';
+import { ofertaParaTela, aplicacaoParaTela, aplicacaoParaBanco, ms, n } from './db-mapa.js';
 export { ofertaParaTela };
 
 export async function carregarPublico() {
@@ -47,14 +47,16 @@ async function uid() { const { data } = await supa.auth.getSession(); return dat
 
 export async function carregarUsuario() {
   const id = await uid();
-  const [pf, me, al, sg, av] = await Promise.all([
+  const [pf, me, al, sg, av, ca] = await Promise.all([
     supa.from('perfis').select('*').eq('id', id).maybeSingle(),
     supa.from('metas').select('*').order('criado_em'),
     supa.from('alertas').select('*').order('criado_em'),
     supa.from('seguindo').select('oferta_id'),
     supa.from('avisos').select('*').order('criado_em', { ascending: false }).limit(100),
+    supa.from('carteira').select('*').order('aplicado_em'),
   ]);
   for (const r of [me, al, sg, av]) if (r.error) throw r.error;
+  if (ca.error) console.error(ca.error); // carteira não pode derrubar o resto
   return {
     perfil: pf.data,
     metas: me.data.map(m => ({ id: m.id, objetivo: m.objetivo, nome: m.nome, metaValor: n(m.valor), metaMeses: m.meses,
@@ -62,6 +64,7 @@ export async function carregarUsuario() {
     alertas: al.data.map(a => ({ id: a.id, nome: a.nome, aporteMax: n(a.aporte_max), prazoMax: a.prazo_max, tipos: a.tipos || [],
       novo: a.novidades, mudanca: a.mudancas, ativo: a.ativo })),
     seguindo: sg.data.map(s => s.oferta_id),
+    carteira: (ca.data || []).map(aplicacaoParaTela),
     avisos: av.data.map(v => ({ id: v.id, offerId: v.oferta_id, titulo: v.titulo, corpo: v.corpo, porque: v.porque, quando: ms(v.criado_em), read: v.lido })),
   };
 }
@@ -89,3 +92,5 @@ export async function seguir(ofertaId, sim) {
          : await supa.from('seguindo').delete().eq('usuario_id', id).eq('oferta_id', ofertaId));
 }
 export async function marcarLido(avisoId) { ok(await supa.from('avisos').update({ lido: true }).eq('id', avisoId)); }
+export async function salvarAplicacao(a) { const id = await uid(); if (!id) return; ok(await supa.from('carteira').upsert(aplicacaoParaBanco(a, id))); }
+export async function excluirAplicacao(aplId) { ok(await supa.from('carteira').delete().eq('id', aplId)); }
