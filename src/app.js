@@ -492,17 +492,17 @@ function telaRadar(){
   const f=S.app.filtro==='novidades'?'novidades':'tudo';
   const sim=simBase(), meses=prazoAtual();
   let topo='<div class="topo">'+btnVoltar()+icone(40)+'<div class="ola"><small>'+fDia(S.clock)+'</small><b>Oi'+(primeiroNome()?', '+esc(primeiroNome()):'')+'!</b></div><button class="sino" data-a="tab" data-v="alertas" aria-label="Avisos">'+IC.sino.replace('<svg','<svg width="20" height="20"')+(unread?'<span class="badge">'+unread+'</span>':'')+'</button></div>';
-  const cm=ctxMeta(); let meta='';
+  const cm=ctxMeta(); let meta='', simBloco='';
   if(cm){
     meta='<div class="meta-card"><div class="l1"><b>Opções pra: '+esc(cm.nome)+'</b><small>'+brl0(cm.metaValor)+' em '+mesesTxt(cm.metaMeses)+'</small></div>'+
-      '<small>Comparando com '+(cm.guardado?brl0(cm.guardado)+' já guardados + ':'')+brl0(cm.guardaMes||0)+' por mês</small>'+
       '<div class="row" style="justify-content:space-between"><button class="btn-txt" data-a="ver-meta" data-id="'+cm.id+'">Ver meta</button><button class="btn btn-claro btn-sm" data-a="ctx-sair">Explorar sem meta</button></div></div>';
+    simBloco='<div class="exp-sim"><span>Comparando com <b>'+(cm.guardado?brl0(cm.guardado)+' já guardados + ':'')+brl0(cm.guardaMes||0)+' por mês</b></span></div>';
   } else {
     meta='<div class="cta-card compacto"><b>Guardando para alguma meta?</b><p>Pensando numa viagem ou num celular novo? Explore as oportunidades.</p><button class="btn btn-pri btn-sm" data-a="ob-start">Encontrar opções para uma meta</button>'+
       (S.metas.length?'<div class="row" style="gap:6px"><span style="font-size:12.5px;color:#CFE5DA">Ou veja opções pra:</span>'+S.metas.map(m=>'<button class="chip sm" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.4)" data-a="ctx-meta" data-id="'+m.id+'">'+esc(m.nome)+'</button>').join('')+'</div>':'')+'</div>';
-    meta+= S.app.editSim
+    simBloco = S.app.editSim
       ? '<div class="bloco"><b style="font-size:13.5px">Simular com</b><div class="campo"><label for="s-ini">Valor pra começar</label>'+moneyInput('s-ini','sim.ini',S.sim.ini,'0')+'</div><div class="campo"><label for="s-men">Valor por mês</label>'+moneyInput('s-men','sim.men',S.sim.men,'0')+'</div><div class="row"><button class="btn btn-pri btn-sm" data-a="sim-ok">Aplicar</button></div></div>'
-      : '<p class="exp-sim">Simulando com '+(S.sim.ini?brl0(S.sim.ini)+' pra começar + ':'')+brl0(S.sim.men||0)+' por mês '+(simPessoal()?'<button class="btn-txt" data-a="sim-edit">Alterar</button>':'(exemplo) <button class="btn-txt" data-a="simular-meus">Simular com meus valores</button>')+'</p>';
+      : '<div class="exp-sim"><span>Simulando com <b>'+(S.sim.ini?brl0(S.sim.ini)+' pra começar + ':'')+brl0(S.sim.men||0)+' por mês</b>'+(simPessoal()?'':' (exemplo)')+'</span>'+(simPessoal()?'<button class="btn-txt" data-a="sim-edit">Alterar</button>':'<button class="btn-txt" data-a="simular-meus">Simular com meus valores</button>')+'</div>';
   }
   const chips = '<div class="grp"><span>Comparando tudo em</span><div class="lin">'+prazoChips().map(m=>'<button class="chip sm" aria-pressed="'+(meses===m)+'" data-a="set-prazo" data-v="'+m+'">'+mesesTxt(m)+'</button>').join('')+'</div></div>';
   const insts=[...new Set(S.offers.map(o=>o.inst))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
@@ -517,7 +517,7 @@ function telaRadar(){
 
   return '<div class="pad">'+topo+meta+
     '<div class="sec-h exp-h"><h2>Radar de oportunidades</h2><small>Conferido em '+conferidoTxt(Math.max(...S.offers.map(o=>o.conferido)))+'</small></div>'+
-    '<div class="exp-ctrl">'+chips+abas+barra+caixaFiltro+'</div>'+(S.app.ordem==='rendimento'&&offers.some(o=>!situacao(o,meses).ok)?'':'')+
+    '<div class="exp-ctrl">'+chips+abas+simBloco+barra+caixaFiltro+'</div>'+(S.app.ordem==='rendimento'&&offers.some(o=>!situacao(o,meses).ok)?'':'')+
     (offers.length?offers.map(cardOferta).join(''):'<p class="vazio">Nada por aqui com essa combinação.'+(nFiltros?' <button class="btn-txt" data-a="f-limpar">Limpar filtros</button>':' Assim que surgir algo, aparece aqui.')+'</p>')+
     '<p class="nota">Estimativas com CDI de '+CDI.toLocaleString('pt-BR')+'% ao ano ('+conferidoTxt(Math.max(...S.offers.map(o=>o.conferido))).split(' ')[0]+'), com o Imposto de Renda já descontado. O rendimento pode mudar e não é garantido. Não é recomendação de investimento.</p></div>';
 }
