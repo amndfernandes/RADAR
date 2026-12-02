@@ -185,7 +185,7 @@ function fraseMetaCard(o){
 function fraseMetaAtencao(o, av){
   const f=fraseMetaCard(o); if(!f) return '';
   const atencoes=av.itens.filter(x=>x.t==='at'); if(atencoes.length!==1 || !/^Resgate/.test(atencoes[0].txt)) return '';
-  const porem = o.lockMeses>0 ? 'o dinheiro fica preso no CDB até '+(vencData(o)||'o vencimento')+' e depois volta pra sua conta'
+  const porem = o.lockMeses>0 ? 'o dinheiro fica preso no CDB até '+(vencData(o)||'o vencimento')+' e depois volta pra sua conta, rendendo 100% do CDI'
     : carencia(o)>0 ? 'o dinheiro fica preso nos primeiros '+carencia(o)+' dias'
     : 'o dinheiro demora '+(o.creditoDias===1?'1 dia útil':o.creditoDias+' dias úteis')+' pra cair na conta';
   return f.replace(/\.$/,'')+', mas '+porem+'.';
