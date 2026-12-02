@@ -34,7 +34,7 @@ const CAMPOS = [
 const OBRIG = ['instituicao', 'nome', 'tipo', 'minimo', 'indexador', 'pct', 'fonte_url'];
 const COMPARAR = { minimo: 'Aporte mínimo', pct: '% do indexador', taxa_fixa: 'Taxa fixa', pct_depois: '% depois da promoção', promo_meses: 'Meses de promoção', carencia_dias: 'Carência (dias)', credito_dias: 'Prazo de crédito', vencimento: 'Vencimento', isento_ir: 'Isenção de IR', so_no_vencimento: 'Só no vencimento' };
 
-const S = { usuario: null, curador: false, aba: 'fila', ofertas: [], achados: [], edit: null, erro: null, ocupado: false };
+const S = { usuario: null, curador: false, aba: 'revisar', ofertas: [], achados: [], edit: null, erro: null, ocupado: false };
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -67,9 +67,9 @@ function telaSemAcesso() {
   return cabecalho() + '<div class="p-body"><div class="p-card" style="max-width:520px"><h3>Sem acesso ao painel</h3><p>Sua conta ainda não está liberada como curadoria. Peça pra liberar e entre de novo.</p></div></div>';
 }
 function abas() {
-  const n = S.achados.filter(a => a.situacao === 'pendente').length;
+  const n = S.achados.filter(a => a.situacao === 'pendente').length, nv = S.achados.filter(a => a.situacao === 'novo').length;
   return '<div class="exp-tabs" style="margin-bottom:4px">' +
-    [['fila', 'Analisar melhor' + (n ? ' (' + n + ')' : '')], ['ofertas', 'Publicadas (' + S.ofertas.filter(o => o.ativa).length + ')'], ['historico', 'Decididos']]
+    [['revisar', 'Pra revisar' + (nv ? ' (' + nv + ')' : '')], ['fila', 'Analisar melhor' + (n ? ' (' + n + ')' : '')], ['ofertas', 'Publicadas (' + S.ofertas.filter(o => o.ativa).length + ')'], ['historico', 'Decididos']]
       .map(([v, l]) => '<button aria-selected="' + (S.aba === v) + '" data-a="aba" data-v="' + v + '">' + l + '</button>').join('') +
     '<button class="btn btn-pri btn-sm" style="margin-left:auto;align-self:center;margin-bottom:6px" data-a="nova">+ Nova oferta</button></div>';
 }
@@ -96,8 +96,9 @@ function campoHtml([k, rot, tipo, extra], v) {
 }
 function telaFicha() {
   const e = S.edit, d = e.dados;
-  const titulo = e.ofertaId ? 'Editar oferta publicada' : e.achadoId ? 'Retomar achado' : 'Nova oferta';
+  const titulo = e.ofertaId ? 'Editar oferta publicada' : e.achadoId ? 'Revisar achado da pesquisa' : 'Nova oferta';
   return '<div class="p-card ficha"><div class="tit"><h3>' + titulo + '</h3><button class="btn-txt" data-a="fechar">Fechar</button></div>' +
+    (e.nota ? '<div class="confirma" style="background:var(--lilas)"><b>Nota da pesquisa</b><span style="font-size:13px">' + esc(e.nota) + '</span>' + (e.dados.fonte_url ? '<a href="' + esc(e.dados.fonte_url) + '" target="_blank" rel="noopener" style="font-size:13px">Abrir a fonte oficial ↗</a>' : '') + '</div>' : '') +
     (e.ofertaId ? '<p class="nota">Ao publicar, as mudanças nos números aparecem no app como “Mudou” e quem segue ou tem alerta recebe aviso. Correções de texto não geram aviso.</p>' : '<p class="nota">Confira tudo na fonte oficial antes de publicar. Campos com * são obrigatórios.</p>') +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 14px">' + CAMPOS.map(c => campoHtml(c, d[c[0]])).join('') + '</div>' +
     (S.erro ? '<p class="erro-msg">' + esc(S.erro) + '</p>' : '') +
@@ -113,6 +114,7 @@ function render() {
   if (!S.curador) { el.innerHTML = telaSemAcesso(); return; }
   let lista;
   if (S.aba === 'ofertas') lista = S.ofertas.length ? S.ofertas.map(linhaOferta).join('') : '<p class="vazio">Nenhuma oferta publicada ainda. Comece em “+ Nova oferta”.</p>';
+  else if (S.aba === 'revisar') { const f = S.achados.filter(a => a.situacao === 'novo'); lista = f.length ? f.map(linhaAchado).join('') : '<p class="vazio">Nada novo pra revisar. As pesquisas colocam os achados aqui.</p>'; }
   else if (S.aba === 'fila') { const f = S.achados.filter(a => a.situacao === 'pendente'); lista = f.length ? f.map(linhaAchado).join('') : '<p class="vazio">Nada esperando. Ofertas com informação faltando ficam aqui.</p>'; }
   else { const f = S.achados.filter(a => ['publicado', 'rejeitado'].includes(a.situacao)); lista = f.length ? f.map(linhaAchado).join('') : '<p class="vazio">Nenhuma decisão registrada ainda.</p>'; }
   el.innerHTML = cabecalho() + '<div class="p-body">' + abas() + '<div class="fila-wrap"><div class="stack">' + lista + '</div>' + (S.edit ? telaFicha() : '<div class="p-card"><p class="nota">Escolha um item ou crie uma nova oferta.</p></div>') + '</div></div>';
@@ -183,7 +185,7 @@ document.addEventListener('click', async ev => {
     case 'aba': S.aba = b.dataset.v; S.edit = null; break;
     case 'nova': S.edit = { dados: { tipo: 'caixinha', indexador: 'CDI', pct: 100, carencia_dias: 0, isento_ir: false, so_no_vencimento: false } }; break;
     case 'editar': { const o = S.ofertas.find(x => x.id === id); S.edit = { ofertaId: id, dados: { ...o } }; break; }
-    case 'abrir-achado': { const x = S.achados.find(y => y.id === id); S.edit = { achadoId: x.situacao === 'pendente' ? id : null, ofertaId: x.situacao === 'publicado' ? x.oferta_id : null, dados: { ...x.dados }, motivo: x.motivo }; if (S.edit.ofertaId) { const o = S.ofertas.find(y => y.id === x.oferta_id); if (o) S.edit.dados = { ...o }; } break; }
+    case 'abrir-achado': { const x = S.achados.find(y => y.id === id); S.edit = { achadoId: ['pendente', 'novo'].includes(x.situacao) ? id : null, nota: x.dados?.observacao, ofertaId: x.oferta_id && x.situacao !== 'rejeitado' ? x.oferta_id : null, dados: { ...x.dados }, motivo: x.motivo }; if (x.situacao === 'publicado') { const o = S.ofertas.find(y => y.id === x.oferta_id); if (o) S.edit.dados = { ...o }; } break; }
     case 'fechar': S.edit = null; break;
     case 'publicar': await publicar(); return;
     case 'pendente': S.edit.dados = lerFicha(); S.edit.acao = 'pendente'; break;
