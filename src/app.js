@@ -141,7 +141,7 @@ function projetar(o, ini, men, meses){
   // Com vencimento fixo (resgate só no vencimento): depois que vence, o dinheiro volta pra conta
   // e a conta considera 100% do CDI, sem mínimo. Aportes depois do vencimento também vão pra lá.
   const L = o.lockMeses>0 && meses>o.lockMeses ? o.lockMeses : null;
-  const dep = {base:'CDI', pct:100};
+  const dep = {base:'CDI', pct:o.rendeDepois||100};
   let invest=0, bruto=0, ir=0, pend=0, inicio=null;
   const aportes=[[0,ini+men]]; for(let k=1;k<meses;k++) aportes.push([k,men]);
   for(const [k,c] of aportes){
@@ -185,12 +185,12 @@ function fraseMetaCard(o){
 function fraseMetaAtencao(o, av){
   const f=fraseMetaCard(o); if(!f) return '';
   const atencoes=av.itens.filter(x=>x.t==='at'); if(atencoes.length!==1 || !/^Resgate/.test(atencoes[0].txt)) return '';
-  const porem = o.lockMeses>0 ? 'o dinheiro fica preso no CDB até '+(vencData(o)||'o vencimento')+' e depois volta pra sua conta, rendendo 100% do CDI'
+  const porem = o.lockMeses>0 ? 'o dinheiro fica preso no CDB até '+(vencData(o)||'o vencimento')+' e depois volta pra sua conta, rendendo '+(o.rendeDepois||100).toLocaleString('pt-BR')+'% do CDI'
     : carencia(o)>0 ? 'o dinheiro fica preso nos primeiros '+carencia(o)+' dias'
     : 'o dinheiro demora '+(o.creditoDias===1?'1 dia útil':o.creditoDias+' dias úteis')+' pra cair na conta';
   return f.replace(/\.$/,'')+', mas '+porem+'.';
 }
-const depoisVencTxt = (o, meses) => o.lockMeses>0 && meses>o.lockMeses ? 'Depois do vencimento'+(vencData(o)?', em '+vencData(o):'')+', a conta considera o dinheiro (e os próximos aportes) rendendo 100% do CDI na conta.' : '';
+const depoisVencTxt = (o, meses) => o.lockMeses>0 && meses>o.lockMeses ? 'Depois do vencimento'+(vencData(o)?', em '+vencData(o):'')+', a conta considera o dinheiro (e os próximos aportes) rendendo '+(o.rendeDepois||100).toLocaleString('pt-BR')+'% do CDI na conta.' : '';
 const mesOrdinal = k => (k+1)+'º mês';
 // Situação da oferta no prazo de comparação
 function situacao(o, meses){
@@ -475,7 +475,7 @@ function cardOferta(o){
     (o.status==='novo'?'<span class="tag tag-novo">Novo</span>':o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
     (st.ok ? '<div class="rend2"><span>Rendimento líquido estimado em '+mesesTxt(meses)+'</span><b>+'+brl(st.pj.rend)+'</b></div>'+
       '<div class="saldo-linha"><span>Saldo líquido estimado ao fim de&nbsp;'+mesesTxt(meses).replace(' ','&nbsp;')+'</span>'+(simPessoal()?'<b>'+brl(st.pj.final)+'</b>':'<span class="link-sim" data-a="simular-meus" role="button" tabindex="0">Simular com meus valores</span>')+'</div>'+
-      (depoisVencTxt(o,meses)?'<p class="nota" style="margin-top:-6px">Vence em '+(vencData(o)||mesesTxt(o.lockMeses))+'. Depois disso, a conta considera 100% do CDI.</p>':'')+(st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
+      (depoisVencTxt(o,meses)?'<p class="nota" style="margin-top:-6px">Vence em '+(vencData(o)||mesesTxt(o.lockMeses))+'. Depois disso, a conta considera '+(o.rendeDepois||100).toLocaleString('pt-BR')+'% do CDI.</p>':'')+(st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
       : '<div class="rend"><b style="font-size:17px;color:var(--verde)">'+esc(st.frase)+'</b></div><p class="nota" style="margin-top:-6px">'+(st.motivo==='prazo'?esc(quandoResgatePrazo(o)):esc(st.sub))+'</p>')+
     '<div class="facts"><div class="fact"><small>Pra começar</small><b>'+brl(o.min)+'</b></div><div class="fact"><small>Resgate</small><b>'+(o.lockMeses?'Só no vencimento':carencia(o)>0?'Após '+Math.round(carencia(o)/30)+' meses, cai '+esc(creditoTxtCurto(o.creditoDias)):(/dia(s)? út/i.test(o.pedir||'') ? 'Qualquer dia útil, cai '+(o.creditoDias===0?'no mesmo dia':esc(creditoTxtCurto(o.creditoDias))) : 'Quando quiser, cai '+esc(creditoTxtCurto(o.creditoDias))))+'</b></div></div>'+
     mud+

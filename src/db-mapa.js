@@ -27,6 +27,7 @@ export function ofertaParaTela(r, mudancas = []) {
     base: r.indexador, taxaFixa: n(r.taxa_fixa), isentoIR: r.isento_ir, indexador: r.indexador_texto || r.indexador,
     lockMeses: lock ? Math.max(1, Math.round(diasVenc / 30.44)) : 0,
     carenciaDias: lock ? diasVenc : r.carencia_dias,
+    rendeDepois: n(r.rende_depois),
     creditoDias: r.credito_dias ?? diasDoTexto(r.credito_texto),
     pedir: lock ? 'Só no vencimento (' + dataBR(r.vencimento) + ')' : (r.pedir_texto || ''),
     creditoTexto: r.credito_texto || '',

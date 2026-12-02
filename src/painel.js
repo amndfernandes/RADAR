@@ -20,6 +20,7 @@ const CAMPOS = [
   ['taxa_fixa', 'Taxa fixa % a.a. (prefixado, IPCA+ ou Selic+)', 'num'],
   ['promo_meses', 'Promoção: por quantos meses vale o % acima', 'int'],
   ['pct_depois', 'Promoção: % depois que acaba', 'num'],
+  ['rende_depois', 'Depois do vencimento: quanto rende o saldo da conta (% do CDI; vazio = 100)', 'num'],
   ['isento_ir', 'Isento de IR (LCI/LCA)', 'bool'],
   ['carencia_dias', 'Carência: dias até poder pedir o resgate', 'int'],
   ['so_no_vencimento', 'Resgate só no vencimento', 'bool'],
