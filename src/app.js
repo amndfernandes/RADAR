@@ -164,6 +164,16 @@ function projetar(o, ini, men, meses){
   }
   return {invest, ir, final:bruto-ir+pend, rend:bruto-ir-invest, inicio, parado:pend};
 }
+// Conta reversa: quanto guardar por mês nesta oferta pra chegar na meta, já contando o rendimento líquido
+function mensalNecessario(o, meta, ja, meses){
+  if(!(meta>0) || !(meses>0)) return null;
+  const prim = o.lockMeses>0 ? o.lockMeses*30 : carencia(o); if(meses*30 < prim) return null;
+  ja = ja||0; if(projetar(o, ja, 0, meses).final >= meta) return 0;
+  let lo=0, hi=Math.max(meta,1);
+  if(projetar(o, ja, hi, meses).final < meta) return null;
+  for(let i=0;i<40;i++){ const mid=(lo+hi)/2; if(projetar(o, ja, mid, meses).final >= meta) hi=mid; else lo=mid; }
+  return Math.ceil(hi);
+}
 const depoisVencTxt = (o, meses) => o.lockMeses>0 && meses>o.lockMeses ? 'Depois do vencimento'+(vencData(o)?', em '+vencData(o):'')+', a conta considera o dinheiro (e os próximos aportes) rendendo 100% do CDI na conta.' : '';
 const mesOrdinal = k => (k+1)+'º mês';
 // Situação da oferta no prazo de comparação
@@ -229,6 +239,8 @@ function avaliar(o){
       const comp = dif===0 ? 'igual ao valor da sua meta' : 'cerca de '+brl0(Math.abs(dif))+(dif>0?' acima':' abaixo')+' da sua meta';
       itens.push({t: dif>=0?'ok':'in', txt:'Sua meta: o saldo estimado em '+mesesTxt(mm)+' é de '+brl(fin)+', '+comp+'.'});
     } else itens.push({t:'in', txt:'Sua meta: não dá para estimar o saldo em '+mesesTxt(mm)+'. '+st.frase+'.'});
+    const nec = mensalNecessario(o, p.metaValor, p.guardaAgora, mm), simples = Math.max(0, (p.metaValor-(p.guardaAgora||0))/mm);
+    if(nec!=null && simples-nec>=1) itens.push({t:'ok', txt:'Com o rendimento daqui, guardando cerca de '+brl0(nec)+' por mês você chega nos '+brl0(p.metaValor)+' em '+mesesTxt(mm)+'. Sem rendimento, seriam '+brl0(Math.ceil(simples))+'.'});
   }
   // aviso de renda (só com meta, renda informada e acima de 20%)
   const rm = p.done ? rendaMid() : null;
@@ -360,7 +372,7 @@ function telaOnboarding(){
       '<h2 class="pergunta">Em quanto tempo quer chegar nos '+brl0(p.metaValor)+'?</h2>'+
       '<div class="chips">'+opts.map(m=>'<button class="chip" aria-pressed="'+(p.metaMeses===m)+'" data-a="set-prazo-meta" data-v="'+m+'">'+mesesTxt(m)+'</button>').join('')+'</div>'+
       '<div class="campo"><label for="i-prazo">Outro prazo</label><div class="money" style="max-width:200px"><input id="i-prazo" inputmode="numeric" autocomplete="off" data-bind="profile.metaMeses" data-num="1" value="'+(p.metaMeses && !opts.includes(p.metaMeses)?p.metaMeses:'')+'" placeholder="Ex.: 5"><span>meses</span></div></div>'+
-      (porMes?'<p class="dica">Sem contar o rendimento, dá uns <b>'+porMes+' por mês</b>. Na próxima tela, a gente vê quanto dá pra guardar por mês pra chegar lá.</p>':'<p class="ajuda">Não precisa ser exato. Dá pra mudar depois.</p>'),
+      (porMes?'<p class="dica">Sem contar o rendimento, dá uns <b>'+porMes+' por mês</b>. Com o rendimento, dá pra guardar um pouco menos: em cada opção a gente mostra quanto.</p>':'<p class="ajuda">Não precisa ser exato. Dá pra mudar depois.</p>'),
       cont());
   }
   if(st===2){
@@ -393,7 +405,7 @@ function cardProjecaoMeta(p){
   const bg = dif<0 ? '#F9D7CB' : dif>0 ? '#E5F5EA' : 'var(--lilas)';
   const linha = dif<0 ? 'Faltariam '+fmtR(-dif)+' para a meta.' : dif>0 ? 'São '+fmtR(dif)+' a mais que a sua meta.' : 'Esse é o valor da sua meta.';
   const frase = 'Você teria <b style="white-space:nowrap">'+fmtR(total)+'</b> em '+mesesTxt(p.metaMeses)+' sem incluir rendimentos.';
-  return '<div class="proj-meta" data-res="'+(dif<0?'abaixo':dif>0?'acima':'igual')+'" style="background:'+bg+';color:var(--tinta);border-radius:14px;padding:12px 13px;font-size:13.5px;line-height:1.45;display:flex;flex-direction:column;gap:4px"><p>'+frase+'</p><p>'+linha+'</p></div>';
+  return '<div class="proj-meta" data-res="'+(dif<0?'abaixo':dif>0?'acima':'igual')+'" style="background:'+bg+';color:var(--tinta);border-radius:14px;padding:12px 13px;font-size:13.5px;line-height:1.45;display:flex;flex-direction:column;gap:4px"><p>'+frase+'</p><p>'+linha+'</p>'+(p.metaValor>ja?'<p>Com o rendimento, dá pra chegar guardando um pouco menos. Em cada opção a gente mostra quanto.</p>':'')+'</div>';
 }
 function telaResumo(){
   const p=S.profile, obj=OBJETIVOS.find(o=>o.id===p.objetivo), pr=PRECISA.find(o=>o.id===p.precisa), r=RENDAS.find(o=>o.id===p.renda);
@@ -445,7 +457,7 @@ function cardOferta(o){
     (o.status==='novo'?'<span class="tag tag-novo">Novo</span>':o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
     (st.ok ? '<div class="rend2"><span>Rendimento líquido estimado em '+mesesTxt(meses)+'</span><b>+'+brl(st.pj.rend)+'</b></div>'+
       '<div class="saldo-linha"><span>Saldo líquido estimado ao fim de&nbsp;'+mesesTxt(meses).replace(' ','&nbsp;')+'</span>'+(simPessoal()?'<b>'+brl(st.pj.final)+'</b>':'<span class="link-sim" data-a="simular-meus" role="button" tabindex="0">Simular com meus valores</span>')+'</div>'+
-      (depoisVencTxt(o,meses)?'<p class="nota" style="margin-top:-6px">Vence em '+(vencData(o)||mesesTxt(o.lockMeses))+'. Depois disso, a conta considera 100% do CDI.</p>':'')+(st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
+      (()=>{ const cm=ctxMeta(); if(!cm||!(cm.metaValor>0)||!cm.metaMeses) return ''; const nec=mensalNecessario(o, cm.metaValor, cm.guardado, cm.metaMeses), simples=Math.max(0,(cm.metaValor-(cm.guardado||0))/cm.metaMeses); return nec!=null && simples-nec>=1 ? '<p class="nota" style="margin-top:-6px">Pra sua meta: aqui bastam <b>'+brl0(nec)+' por mês</b> (sem rendimento, '+brl0(Math.ceil(simples))+').</p>' : ''; })()+(depoisVencTxt(o,meses)?'<p class="nota" style="margin-top:-6px">Vence em '+(vencData(o)||mesesTxt(o.lockMeses))+'. Depois disso, a conta considera 100% do CDI.</p>':'')+(st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
       : '<div class="rend"><b style="font-size:17px;color:var(--verde)">'+esc(st.frase)+'</b></div><p class="nota" style="margin-top:-6px">'+(st.motivo==='prazo'?esc(quandoResgatePrazo(o)):esc(st.sub))+'</p>')+
     '<div class="facts"><div class="fact"><small>Pra começar</small><b>'+brl(o.min)+'</b></div><div class="fact"><small>Resgate</small><b>'+(o.lockMeses?'Só no vencimento':carencia(o)>0?'Após '+Math.round(carencia(o)/30)+' meses, cai '+esc(creditoTxtCurto(o.creditoDias)):(/dia(s)? út/i.test(o.pedir||'') ? 'Qualquer dia útil, cai '+(o.creditoDias===0?'no mesmo dia':esc(creditoTxtCurto(o.creditoDias))) : 'Quando quiser, cai '+esc(creditoTxtCurto(o.creditoDias))))+'</b></div></div>'+
     mud+
