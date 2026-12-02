@@ -9,7 +9,7 @@ export function ofertaParaTela(r, mudancas = []) {
   const diasVenc = venc ? Math.max(0, Math.ceil((venc - hoje) / 864e5)) : 0;
   const lock = r.so_no_vencimento && venc;
   return {
-    id: r.id, inst: r.instituicao, nome: r.nome, tipo: r.tipo, tipoLabel: r.tipo_label || undefined,
+    id: r.id, inst: r.instituicao, cor: r.cor || null, nome: r.nome, tipo: r.tipo, tipoLabel: r.tipo_label || undefined,
     min: n(r.minimo), pct: n(r.pct), pctDepois: n(r.pct_depois), promoMeses: r.promo_meses,
     base: r.indexador, taxaFixa: n(r.taxa_fixa), isentoIR: r.isento_ir, indexador: r.indexador_texto || r.indexador,
     lockMeses: lock ? Math.max(1, Math.ceil(diasVenc / 30)) : 0,

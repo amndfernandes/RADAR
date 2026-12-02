@@ -9,6 +9,7 @@ const el = document.getElementById('painel');
 const CAMPOS = [
   // [coluna, rótulo, tipo, opções/ajuda]
   ['instituicao', 'Instituição', 'text'],
+  ['cor', 'Cor do banco (código, ex.: #820AD1; vazio = cor padrão do banco)', 'text', '#820AD1'],
   ['nome', 'Nome da oferta', 'text'],
   ['tipo', 'Tipo', 'select', [['caixinha', 'Caixinha / cofrinho'], ['cdb', 'CDB / RDB'], ['tesouro', 'Tesouro Direto'], ['lci', 'LCI / LCA']]],
   ['tipo_label', 'Como aparece no app (ex.: Cofrinho, LCA)', 'text'],
@@ -133,6 +134,7 @@ function lerFicha() {
 }
 function validar(d) {
   for (const k of OBRIG) if (d[k] == null || d[k] === '') return 'Preencha: ' + CAMPOS.find(c => c[0] === k)[1] + '.';
+  if (d.cor && !/^#[0-9a-fA-F]{6}$/.test(d.cor)) return 'A cor precisa ser um código como #820AD1.';
   if (!/^https:\/\//.test(d.fonte_url)) return 'O link da fonte precisa começar com https://';
   if (d.so_no_vencimento && !d.vencimento) return 'Coloque a data de vencimento.';
   if ((d.indexador === 'Pre' || d.indexador === 'IPCA') && d.taxa_fixa == null) return 'Coloque a taxa fixa ao ano.';

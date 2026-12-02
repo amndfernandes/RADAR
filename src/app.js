@@ -1,4 +1,5 @@
 import * as db from './db.js';
+import { corDoBanco, corTexto } from './cores.js';
 import './style.css';
 
 // ---------- Constantes e utilidades ----------
@@ -249,7 +250,7 @@ const IC = {
   voce:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   voltar:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>'
 };
-const logo = n => { const i=instInfo(n); return '<span class="logo" style="background:'+i.cor+'">'+esc(i.s)+'</span>'; };
+const logo = (n, corOferta) => { const i=instInfo(n); const cor=(/^#[0-9a-f]{6}$/i.test(corOferta||'')?corOferta:null)||corDoBanco(n)||i.cor; return '<span class="logo" style="background:'+cor+';color:'+corTexto(cor)+'">'+esc(i.s)+'</span>'; };
 
 // ---------- APP: telas ----------
 const FRASES_DIA = [
@@ -423,7 +424,7 @@ function cardOferta(o){
   let mud='';
   if(o.status==='mudou' && o.changes && o.changes.length) mud='<p class="mudanca">'+o.changes.map(c=>esc(c.campo)+': '+esc(c.antes)+' → <b>'+esc(c.depois)+'</b>').join('<br>')+'</p>';
   return '<button class="oferta'+(destaque?' destaque':'')+'" data-a="abrir-oferta" data-id="'+o.id+'">'+
-    '<div class="of-top">'+logo(o.inst)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+'</small><b>'+esc(o.nome)+'</b></div>'+
+    '<div class="of-top">'+logo(o.inst, o.cor)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+'</small><b>'+esc(o.nome)+'</b></div>'+
     (o.status==='novo'?'<span class="tag tag-novo">Novo</span>':o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
     (st.ok ? '<div class="rend2"><span>Rendimento líquido estimado em '+mesesTxt(meses)+'</span><b>+'+brl(st.pj.rend)+'</b></div>'+
       '<div class="saldo-linha"><span>Saldo líquido estimado ao fim de&nbsp;'+mesesTxt(meses).replace(' ','&nbsp;')+'</span>'+(simPessoal()?'<b>'+brl(st.pj.final)+'</b>':'<span class="link-sim" data-a="simular-meus" role="button" tabindex="0">Simular com meus valores</span>')+'</div>'+
@@ -488,7 +489,7 @@ function telaOferta(){
   const taxa = taxaTxt(o)+(o.promoMeses?' por '+o.promoMeses+' meses, depois '+o.pctDepois+'% '+baseTxt(o):'')+(o.isentoIR?' · isento de IR':'');
   return '<div class="det-head"><div class="row" style="justify-content:flex-end;min-height:24px">'+
     (o.status==='novo'?'<span class="tag tag-novo">Novo no Radar</span>':o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
-    '<div class="of-top">'+logo(o.inst)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+'</small><h1>'+esc(o.nome)+'</h1></div></div>'+
+    '<div class="of-top">'+logo(o.inst, o.cor)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+'</small><h1>'+esc(o.nome)+'</h1></div></div>'+
     '<div class="estim">'+(st.ok ? '<div class="est-linha"><p>Rendimento líquido estimado em '+mesesTxt(meses)+'</p><b>+'+brl(pj.rend)+'</b></div>'+
     '<div class="est-linha"><p>Saldo líquido estimado ao fim de '+mesesTxt(meses)+'</p><b class="saldo">'+brl(pj.final)+'</b></div>'+
     '<p class="est-nota">A simulação considera '+(sim.ini?brl0(sim.ini)+' de aplicação inicial e '+brl0(sim.men)+' por mês':brl0(sim.men)+' por mês, sem aplicação inicial')+'. '+(o.isentoIR?'Isento de IR.':'Já descontado o IR.')+'</p>'+
