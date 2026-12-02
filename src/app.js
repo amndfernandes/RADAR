@@ -181,6 +181,15 @@ function fraseMetaCard(o){
   if(nec==null || simples-nec<1) return '';
   return 'Com o rendimento daqui, guardando cerca de <b>'+brl0(nec)+' por mês</b> você chega nos '+brl0(p.metaValor)+' em '+mesesTxt(p.metaMeses)+'.';
 }
+// Quando o único porém é o prazo de resgate: junta a conta da meta e o aviso numa frase só (amarela)
+function fraseMetaAtencao(o, av){
+  const f=fraseMetaCard(o); if(!f) return '';
+  const atencoes=av.itens.filter(x=>x.t==='at'); if(atencoes.length!==1 || !/^Resgate/.test(atencoes[0].txt)) return '';
+  const porem = o.lockMeses>0 ? 'só dá pra resgatar '+(vencData(o)?'em '+vencData(o):'no vencimento')
+    : carencia(o)>0 ? 'só dá pra resgatar '+carenciaTxt(carencia(o))
+    : 'o dinheiro demora '+(o.creditoDias===1?'1 dia útil':o.creditoDias+' dias úteis')+' pra cair na conta';
+  return f.replace(/\.$/,'')+', mas '+porem+'.';
+}
 const depoisVencTxt = (o, meses) => o.lockMeses>0 && meses>o.lockMeses ? 'Depois do vencimento'+(vencData(o)?', em '+vencData(o):'')+', a conta considera o dinheiro (e os próximos aportes) rendendo 100% do CDI na conta.' : '';
 const mesOrdinal = k => (k+1)+'º mês';
 // Situação da oferta no prazo de comparação
@@ -470,7 +479,7 @@ function cardOferta(o){
       : '<div class="rend"><b style="font-size:17px;color:var(--verde)">'+esc(st.frase)+'</b></div><p class="nota" style="margin-top:-6px">'+(st.motivo==='prazo'?esc(quandoResgatePrazo(o)):esc(st.sub))+'</p>')+
     '<div class="facts"><div class="fact"><small>Pra começar</small><b>'+brl(o.min)+'</b></div><div class="fact"><small>Resgate</small><b>'+(o.lockMeses?'Só no vencimento':carencia(o)>0?'Após '+Math.round(carencia(o)/30)+' meses, cai '+esc(creditoTxtCurto(o.creditoDias)):(/dia(s)? út/i.test(o.pedir||'') ? 'Qualquer dia útil, cai '+(o.creditoDias===0?'no mesmo dia':esc(creditoTxtCurto(o.creditoDias))) : 'Quando quiser, cai '+esc(creditoTxtCurto(o.creditoDias))))+'</b></div></div>'+
     mud+
-    ((av.cabe===null && !S.follows.includes(o.id)) ? '' : '<div class="row" style="justify-content:space-between">'+(av.cabe===null?'<span></span>':av.cabe?(fraseMetaCard(o)?'<span class="fit ok fit-meta">'+fraseMetaCard(o)+'</span>':'<span class="fit ok">✓ Cabe no seu bolso</span>'):'<span class="fit atencao">! Vale olhar com calma</span>')+
+    ((av.cabe===null && !S.follows.includes(o.id)) ? '' : '<div class="row" style="justify-content:space-between">'+(av.cabe===null?'<span></span>':av.cabe?(fraseMetaCard(o)?'<span class="fit ok fit-meta">'+fraseMetaCard(o)+'</span>':'<span class="fit ok">✓ Cabe no seu bolso</span>'):(fraseMetaAtencao(o,av)?'<span class="fit atencao fit-meta">'+fraseMetaAtencao(o,av)+'</span>':'<span class="fit atencao">! Vale olhar com calma</span>'))+
     (S.follows.includes(o.id)?'<span class="nota">Seguindo</span>':'')+'</div>')+'</button>';
 }
 function telaRadar(){
