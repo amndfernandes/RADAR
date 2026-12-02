@@ -128,13 +128,20 @@ function lerFicha() {
   for (const [k, , tipo] of CAMPOS) {
     const i = document.getElementById('f-' + k); if (!i) continue;
     if (tipo === 'bool') d[k] = i.checked;
-    else if (tipo === 'num' || tipo === 'int') { const s = i.value.trim().replace(/\./g, '').replace(',', '.'); d[k] = s === '' ? null : (tipo === 'int' ? parseInt(s, 10) : parseFloat(s)); }
+    else if (tipo === 'num' || tipo === 'int') {
+      const bruto = i.value.trim(), s = bruto.replace(/\./g, '').replace(',', '.');
+      let v = s === '' ? null : (tipo === 'int' ? parseInt(s, 10) : parseFloat(s));
+      if (v != null && isNaN(v)) v = k === 'credito_dias' ? diasDoTexto(bruto) : NaN; // aceita "em até 1 dia útil"
+      if (v != null && isNaN(v)) { d.__invalido = rot; v = null; }
+      d[k] = v;
+    }
     else d[k] = i.value.trim() || null;
   }
   if (d.credito_dias == null) d.credito_dias = diasDoTexto(d.credito_texto); // entende "em até 1 dia útil", "D+1", "na hora"
   return d;
 }
 function validar(d) {
+  if (d.__invalido) return 'Use só números em: ' + d.__invalido + '.';
   for (const k of OBRIG) if (d[k] == null || d[k] === '') return 'Preencha: ' + CAMPOS.find(c => c[0] === k)[1] + '.';
   if (d.cor && !/^#[0-9a-fA-F]{6}$/.test(d.cor)) return 'A cor precisa ser um código como #820AD1.';
   if (!/^https:\/\//.test(d.fonte_url)) return 'O link da fonte precisa começar com https://';
