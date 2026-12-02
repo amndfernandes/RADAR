@@ -174,6 +174,13 @@ function mensalNecessario(o, meta, ja, meses){
   for(let i=0;i<40;i++){ const mid=(lo+hi)/2; if(projetar(o, ja, mid, meses).final >= meta) hi=mid; else lo=mid; }
   return Math.ceil(hi);
 }
+// Frase da meta no card (no lugar do "Cabe no seu bolso")
+function fraseMetaCard(o){
+  const p=ctxP(); if(!p.done || !(p.metaValor>0) || !p.metaMeses) return '';
+  const nec=mensalNecessario(o, p.metaValor, p.guardaAgora, p.metaMeses), simples=Math.max(0,(p.metaValor-(p.guardaAgora||0))/p.metaMeses);
+  if(nec==null || simples-nec<1) return '';
+  return 'Com o rendimento daqui, guardando cerca de <b>'+brl0(nec)+' por mês</b> você chega nos '+brl0(p.metaValor)+' em '+mesesTxt(p.metaMeses)+'.';
+}
 const depoisVencTxt = (o, meses) => o.lockMeses>0 && meses>o.lockMeses ? 'Depois do vencimento'+(vencData(o)?', em '+vencData(o):'')+', a conta considera o dinheiro (e os próximos aportes) rendendo 100% do CDI na conta.' : '';
 const mesOrdinal = k => (k+1)+'º mês';
 // Situação da oferta no prazo de comparação
@@ -291,7 +298,9 @@ const FRASES_DIA = [
   ['Guardar R$ 20 também é plano.','Pequeno, mas é plano.'],
   ['Sua meta mandou um oi.','Disse que tá com saudade.']
 ];
-const fraseDoDia = () => FRASES_DIA[Math.max(0, Math.floor((S.clock - T0)/D)) % FRASES_DIA.length];
+// Muda à meia-noite de Brasília (mesmo momento em que a tela do dia volta a aparecer)
+const diaBRT = t => Math.floor((t - 3*H)/D);
+const fraseDoDia = () => FRASES_DIA[Math.max(0, diaBRT(S.clock) - diaBRT(T0)) % FRASES_DIA.length];
 const primeiroNome = () => S.conta ? S.conta.nome.trim().split(/\s+/)[0] : '';
 function telaDia(){
   const f=fraseDoDia();
@@ -461,7 +470,7 @@ function cardOferta(o){
       : '<div class="rend"><b style="font-size:17px;color:var(--verde)">'+esc(st.frase)+'</b></div><p class="nota" style="margin-top:-6px">'+(st.motivo==='prazo'?esc(quandoResgatePrazo(o)):esc(st.sub))+'</p>')+
     '<div class="facts"><div class="fact"><small>Pra começar</small><b>'+brl(o.min)+'</b></div><div class="fact"><small>Resgate</small><b>'+(o.lockMeses?'Só no vencimento':carencia(o)>0?'Após '+Math.round(carencia(o)/30)+' meses, cai '+esc(creditoTxtCurto(o.creditoDias)):(/dia(s)? út/i.test(o.pedir||'') ? 'Qualquer dia útil, cai '+(o.creditoDias===0?'no mesmo dia':esc(creditoTxtCurto(o.creditoDias))) : 'Quando quiser, cai '+esc(creditoTxtCurto(o.creditoDias))))+'</b></div></div>'+
     mud+
-    ((av.cabe===null && !S.follows.includes(o.id)) ? '' : '<div class="row" style="justify-content:space-between">'+(av.cabe===null?'<span></span>':av.cabe?'<span class="fit ok">✓ Cabe no seu bolso</span>':'<span class="fit atencao">! Vale olhar com calma</span>')+
+    ((av.cabe===null && !S.follows.includes(o.id)) ? '' : '<div class="row" style="justify-content:space-between">'+(av.cabe===null?'<span></span>':av.cabe?(fraseMetaCard(o)?'<span class="fit ok fit-meta">'+fraseMetaCard(o)+'</span>':'<span class="fit ok">✓ Cabe no seu bolso</span>'):'<span class="fit atencao">! Vale olhar com calma</span>')+
     (S.follows.includes(o.id)?'<span class="nota">Seguindo</span>':'')+'</div>')+'</button>';
 }
 function telaRadar(){
