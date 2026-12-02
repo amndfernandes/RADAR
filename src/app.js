@@ -494,8 +494,8 @@ function telaRadar(){
   let topo='<div class="topo">'+btnVoltar()+icone(40)+'<div class="ola"><small>'+fDia(S.clock)+'</small><b>Oi'+(primeiroNome()?', '+esc(primeiroNome()):'')+'!</b></div><button class="sino" data-a="tab" data-v="alertas" aria-label="Avisos">'+IC.sino.replace('<svg','<svg width="20" height="20"')+(unread?'<span class="badge">'+unread+'</span>':'')+'</button></div>';
   const cm=ctxMeta(); let meta='', simBloco='';
   if(cm){
-    meta='<div class="meta-card"><div class="l1"><b>Opções pra: '+esc(cm.nome)+'</b><small>'+brl0(cm.metaValor)+' em '+mesesTxt(cm.metaMeses)+'</small></div>'+
-      '<div class="row" style="justify-content:space-between"><button class="btn-txt" data-a="ver-meta" data-id="'+cm.id+'">Ver meta</button><button class="btn btn-claro btn-sm" data-a="ctx-sair">Explorar sem meta</button></div></div>';
+    meta='<div class="meta-ctx"><b>Opções pra: '+esc(cm.nome)+' · '+brl0(cm.metaValor)+' em '+mesesTxt(cm.metaMeses)+'</b>'+
+      '<div class="row" style="gap:16px"><button class="btn-txt" data-a="ver-meta" data-id="'+cm.id+'">Ver meta</button><button class="btn-txt" data-a="ctx-sair">Explorar sem meta</button></div></div>';
     simBloco='<div class="exp-sim"><span>Comparando com <b>'+(cm.guardado?brl0(cm.guardado)+' já guardados + ':'')+brl0(cm.guardaMes||0)+' por mês</b></span></div>';
   } else {
     meta='<div class="cta-card compacto"><b>Guardando para alguma meta?</b><p>Pensando numa viagem ou num celular novo? Explore as oportunidades.</p><button class="btn btn-pri btn-sm" data-a="ob-start">Encontrar opções para uma meta</button>'+

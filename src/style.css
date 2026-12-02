@@ -119,6 +119,8 @@ p{margin:0}
 .topo .ola b{font-family:var(--f-disp);font-size:19px}
 .sino{width:40px;height:40px;border-radius:12px;background:#fff;border:1px solid var(--linha);display:grid;place-items:center;position:relative}
 .sino .badge{position:absolute;top:-5px;right:-5px;background:var(--laranja);color:var(--verde);font-size:10px;font-weight:800;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center}
+.meta-ctx{display:flex;flex-direction:column;gap:6px;padding:2px 2px 0}
+.meta-ctx>b{font-family:var(--f-disp);font-size:19px;line-height:1.3;color:var(--verde)}
 .meta-card{background:var(--lilas);border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .meta-card .l1{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .meta-card .l1 b{font-family:var(--f-disp);font-size:17px;color:var(--verde)}
