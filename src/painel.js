@@ -264,6 +264,8 @@ document.addEventListener('click', async ev => {
     default: return;
   }
   render();
+  // Em tela estreita (celular) a ficha fica embaixo da lista: rola até ela pra não parecer que nada abriu
+  if (/^abrir-|^nova/.test(a) && S.edit) { const f = document.querySelector('.ficha'); if (f && window.innerWidth <= 1350) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 });
 
 async function iniciar() {

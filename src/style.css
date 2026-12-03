@@ -413,3 +413,5 @@ body.pagina-painel .painel{max-width:1200px;margin:0 auto}
 .cart-dica{font-size:12.5px;background:var(--laranja-bg,#FFF1E6);border-radius:10px;padding:8px 10px;line-height:1.35}
 .cart-aviso{font-size:11px;color:var(--tinta-2);line-height:1.4;margin-top:4px}
 .cart-form{gap:12px}
+
+@media (max-width:1350px){ .fila-wrap .ficha{order:-1} }
