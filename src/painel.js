@@ -113,24 +113,31 @@ function notaHtml(e) {
     (e.dados.fonte_url ? '<a href="' + esc(e.dados.fonte_url) + '" target="_blank" rel="noopener" style="font-size:13px">Abrir a fonte oficial ↗</a>' : '') + '</div>';
 }
 function pedidoGPT(d, falta) {
-  const IDX = { CDI: '% do CDI', Selic: 'Selic + taxa', Pre: 'prefixado', IPCA: 'IPCA + taxa' };
-  const v = x => String(x ?? '').replace('.', ',');
-  const linhas = [];
-  const add = (rot, v) => { if (v != null && v !== '') linhas.push('- ' + rot + ': ' + v); };
-  add('Instituição', d.instituicao); add('Produto', d.nome); add('Tipo', d.tipo_label || d.tipo);
-  add('Aporte mínimo', d.minimo != null ? 'R$ ' + String(d.minimo).replace('.', ',') : '(não sei)');
-  add('Rentabilidade', d.indexador === 'CDI' ? v(d.pct) + '% do CDI' : d.indexador === 'Pre' ? v(d.taxa_fixa) + '% ao ano (prefixado)' : d.indexador === 'IPCA' ? 'IPCA + ' + v(d.taxa_fixa) + '% ao ano' : d.indexador === 'Selic' ? 'Selic + ' + v(d.taxa_fixa || 0) + '%' : IDX[d.indexador]);
-  if (d.promo_meses) add('Promoção', 'por ' + d.promo_meses + ' meses, depois ' + v(d.pct_depois) + '%');
-  add('Vencimento', d.vencimento); add('Resgate só no vencimento', d.so_no_vencimento ? 'sim' : 'não');
-  add('Quando dá pra pedir o resgate', d.pedir_texto); add('Quando o dinheiro cai na conta', d.credito_texto || (d.credito_dias != null ? d.credito_dias + ' dia(s) útil(eis)' : ''));
-  add('Proteção', d.protecao); add('Condições', d.condicoes); add('Validade', d.validade); add('Isento de IR', d.isento_ir ? 'sim' : 'não');
-  const duv = listaConf(falta).map(x => rotulo(x.campo)).join(', ');
+  // Uma linha por campo da ficha, na mesma ordem e com o mesmo nome, pra copiar a resposta campo a campo
+  const fmt = (c, x) => {
+    const [, , tipo, extra] = c;
+    if (tipo === 'bool') return x ? 'Sim' : 'Não';
+    if (x == null || x === '') return '(vazio)';
+    if (tipo === 'select') { const o = extra.find(([ov]) => ov === x); return o ? o[1] : x; }
+    if (tipo === 'date') return String(x).split('-').reverse().join('/');
+    if (tipo === 'num') return String(x).replace('.', ',');
+    return String(x);
+  };
+  const jeito = c => c[2] === 'bool' ? 'Sim ou Não' : c[2] === 'select' ? 'uma destas opções: ' + c[3].map(o => '"' + o[1] + '"').join(' ou ') : c[2] === 'date' ? 'data DD/MM/AAAA' : c[2] === 'num' || c[2] === 'int' ? 'só o número' : 'texto curto';
+  const campos = CAMPOS.filter(c => c[0] !== 'cor');
+  const duv = listaConf(falta).map(x => rotulo(x.campo));
   return 'Preciso conferir os dados de uma oferta de renda fixa no Brasil antes de publicar num app. Hoje é ' + new Date().toLocaleDateString('pt-BR') + '.\n\n' +
-    linhas.join('\n') + '\n\n' +
-    (duv ? 'Tenho mais dúvida sobre: ' + duv + '.\n\n' : '') +
-    'Para cada item, pesquise nas fontes oficiais (site, central de ajuda ou regulamento da instituição) e responda numa lista assim:\n' +
-    '- Item: CONFERE / NÃO CONFERE (valor certo) / NÃO SEI, e o link da fonte.\n' +
-    'Se não achar fonte oficial, diga NÃO SEI. Não chute números.';
+    'Estes são os campos da minha ficha, na ordem, com o que está preenchido hoje:\n' +
+    campos.map((c, k) => (k + 1) + '. ' + rotulo(c[0]) + ': ' + fmt(c, d[c[0]])).join('\n') + '\n\n' +
+    (duv.length ? 'Tenho mais dúvida sobre: ' + duv.join(', ') + '.\n\n' : '') +
+    'Pesquise cada campo nas fontes oficiais (site, central de ajuda ou regulamento da instituição).\n\n' +
+    'Responda SÓ com ' + campos.length + ' linhas, uma por campo, na mesma ordem, com o mesmo número e o mesmo nome, sem texto antes ou depois. Cada linha assim:\n' +
+    'N. Nome do campo: VALOR PRA PREENCHER | CONFERE ou CORRIGI ou NÃO SEI | link da fonte\n\n' +
+    'Regras:\n' +
+    '- VALOR PRA PREENCHER é exatamente o que eu devo digitar no campo, no formato pedido:\n' +
+    campos.map((c, k) => '  ' + (k + 1) + '. ' + rotulo(c[0]) + ': ' + jeito(c)).join('\n') + '\n' +
+    '- Se o campo não se aplica a essa oferta, escreva (vazio) | CONFERE.\n' +
+    '- Se não achar fonte oficial, repita o valor que eu mandei e marque NÃO SEI. Não chute números.';
 }
 function telaFicha() {
   const e = S.edit, d = e.dados;
