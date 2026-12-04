@@ -62,3 +62,10 @@ test('carteira: saldo corrigido à mão recomeça a conta do valor do banco', ()
   assert.equal(seg.diasUteis, 1);
   assert.ok(Math.abs(seg.saldo - 498 * Math.pow(1.1365, 1 / 252)) < 1e-9);
 });
+
+test('carteira: PicPay só rende a partir do dia útil seguinte ao depósito', () => {
+  const ref2 = { cdi: 13.65 };
+  const p = Object.assign(taxaEfetiva({ base: 'CDI', pct: 102, inicioDias: 1 }, null), { valor: 50, aplicadoEm: '2026-12-03' });
+  assert.equal(estimar(p, ref2, '2026-12-04').rendeu, 0); // real: R$ 0,00 na sexta de manhã
+  assert.equal(estimar(p, ref2, '2026-12-07').diasUteis, 1); // segunda: só a sexta inteira
+});
