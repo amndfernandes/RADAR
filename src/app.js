@@ -711,7 +711,6 @@ function telaCarteira(){
     '<div class="cart-resumo"><small>Na carteira hoje (estimado)</small><b class="tot">'+brl(tot.saldo)+'</b>'+
       '<div class="cart-res-linha"><span>Você colocou</span><b>'+brl(tot.valor)+'</b></div>'+
       '<div class="cart-res-linha"><span>Rendeu até agora</span><b class="pos">'+sinal(tot.rendeu)+'</b></div>'+
-      '<div class="cart-res-linha"><span>Rendendo por dia útil</span><b>~'+brl(tot.porDia)+'</b></div>'+
       '<p class="nota-clara">Isso é uma simulação e pode haver divergências de valor. O que vale de verdade é o valor que está no app do banco.</p></div>'+
     gs.map(cardGrupoCart).join('')+
     '<button class="btn btn-pri" data-a="cart-nova">+ Anotar uma aplicação</button></div>';
