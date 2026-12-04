@@ -52,3 +52,13 @@ test('carteira: IOF regressivo zera no 30º dia e fim de semana não rende', () 
   assert.equal(sabado.diasUteis, 0); // depositou no sábado: na segunda de manhã ainda não rendeu
   assert.equal(temCondicao({ pct: 130, pctDepois: 100, promoMeses: 2 }), false); // promoção por prazo não é condição
 });
+
+test('carteira: saldo corrigido à mão recomeça a conta do valor do banco', () => {
+  const ref2 = { cdi: 13.65 };
+  const p = { base: 'CDI', pct: 100, valor: 500, aplicadoEm: '2026-11-02', saldoCorrigido: 498, corrigidoEm: '2026-12-04' };
+  const noDia = estimar(p, ref2, '2026-12-04');
+  assert.equal(noDia.saldo, 498); assert.equal(noDia.rendeu, -2); assert.equal(noDia.diasUteis, 0);
+  const seg = estimar(p, ref2, '2026-12-07'); // sexta inteira conta, fim de semana não
+  assert.equal(seg.diasUteis, 1);
+  assert.ok(Math.abs(seg.saldo - 498 * Math.pow(1.1365, 1 / 252)) < 1e-9);
+});

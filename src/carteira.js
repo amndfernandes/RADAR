@@ -39,21 +39,26 @@ const fatorDia = a => Math.pow(1 + a / 100, 1 / 252) - 1;
  * Rende em dias úteis. O rendimento de cada dia só aparece de madrugada do dia seguinte (é assim no Mercado Pago),
  * então hoje ainda não conta. O dia do depósito conta pela metade: o banco paga só a parte do dia em que o dinheiro
  * já estava lá, e o Radar não sabe a hora. Para no vencimento.
+ * Correção manual: se a pessoa disse que o banco mostrava saldoCorrigido no dia corrigidoEm (de manhã, já com o
+ * rendimento até a véspera), a conta recomeça desse valor, contando dia inteiro a partir de corrigidoEm.
  */
 export function estimar(p, ref, hoje) {
   const ini = dataLocal(p.aplicadoEm), fimHoje = dataLocal(hoje);
+  const corr = p.saldoCorrigido != null && p.corrigidoEm ? dataLocal(p.corrigidoEm) : null;
+  const inicioConta = corr || ini;
   const venc = p.vencimento ? dataLocal(p.vencimento) : null;
   const fim = venc && venc < fimHoje ? venc : fimHoje;
   const valor = Number(p.valor) || 0;
+  const base = corr ? Number(p.saldoCorrigido) : valor;
   // limite: até quanto vale o % (null = sem teto; 0 = todo o valor já passou do teto)
-  const lim = p.limite != null && p.limite >= 0 && valor > p.limite ? p.limite : null;
-  const partes = lim != null ? [[lim, false], [valor - lim, true]] : [[valor, false]];
+  const lim = p.limite != null && p.limite >= 0 && base > p.limite ? p.limite : null;
+  const partes = lim != null ? [[lim, false], [base - lim, true]] : [[base, false]];
   const pctParte = (acima, m) => acima ? (p.pctAcima ?? 100) : pctNoMes(p, m);
   let saldos = partes.map(([v]) => v), diasUteis = 0;
   // Vencimento: o dia do vencimento não rende mais. Sem vencimento: conta até ontem.
-  for (let d = ini; d < fim; d = new Date(d.getTime() + DIA)) {
+  for (let d = inicioConta; d < fim; d = new Date(d.getTime() + DIA)) {
     if (!ehUtil(d)) continue;
-    const peso = d.getTime() === ini.getTime() ? 0.5 : 1;
+    const peso = !corr && d.getTime() === ini.getTime() ? 0.5 : 1;
     const m = Math.floor((d - ini) / DIA / 30.44);
     saldos = saldos.map((s, i) => s * Math.pow(1 + fatorDia(taxaAnual(p, pctParte(partes[i][1], m), ref)), peso));
     diasUteis += peso;
@@ -67,5 +72,5 @@ export function estimar(p, ref, hoje) {
   // Se tirar hoje: primeiro sai o IOF (só nos primeiros 29 dias), depois o IR sobre o que sobrou do rendimento
   const iof = Math.max(0, rendeu) * aliqIOF(diasCorridos);
   const ir = p.isentoIR ? 0 : Math.max(0, rendeu - iof) * aliqIR(diasCorridos);
-  return { saldo, rendeu, porDia, iof, ir, liquido: saldo - iof - ir, rendeuLiquido: rendeu - iof - ir, diasUteis, diasCorridos, venceu, acimaDoLimite: lim != null ? valor - lim : 0 };
+  return { saldo, rendeu, porDia, iof, ir, liquido: saldo - iof - ir, rendeuLiquido: rendeu - iof - ir, diasUteis, diasCorridos, venceu, acimaDoLimite: lim != null ? base - lim : 0 };
 }

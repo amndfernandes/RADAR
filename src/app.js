@@ -592,6 +592,7 @@ function cardMeta(m){
 const hojeISO = () => new Date(Date.now()-3*36e5).toISOString().slice(0,10);
 const dBR = s => s ? s.split('-').reverse().join('/') : '';
 const fNum = v => Number(v||0).toLocaleString('pt-BR');
+const sinal = v => (v<0?'−':'+')+brl(Math.abs(v));
 const chaveCart = a => a.ofertaId || (a.inst+'|'+a.nome).toLowerCase();
 function novoDraftCart(){ return {escolha:'', outro:false, inst:'', nome:'', tipo:'caixinha', base:'CDI', taxa:null, vencimento:'', ir:'sim', valor:null, aplicadoEm:hojeISO()}; }
 function draftDeOferta(o){
@@ -616,11 +617,11 @@ function calcCarteira(){
   S.carteira.slice().sort((a,b)=>a.aplicadoEm<b.aplicadoEm?-1:a.aplicadoEm>b.aplicadoEm?1:0).forEach(a=>{
     let p=taxaDaAplicacao(a); const k=chaveCart(a);
     // o teto (ex.: 115% até R$ 5 mil) vale pra soma do que está naquele cofrinho, por ordem de depósito
-    if(p.limite!=null && p.limite>0){ const resto=Math.max(0, p.limite-(usado[k]||0)); usado[k]=(usado[k]||0)+a.valor; p=Object.assign({},p,{limite:resto}); }
+    if(p.limite!=null && p.limite>0){ const resto=Math.max(0, p.limite-(usado[k]||0)); usado[k]=(usado[k]||0)+(a.saldoCorrigido ?? a.valor); p=Object.assign({},p,{limite:resto}); }
     const e=estimar(p, ref, hoje);
     const of=a.ofertaId && S.offers.find(x=>x.id===a.ofertaId);
-    if(!grupos.has(k)) grupos.set(k, {k, inst:a.inst, nome:a.nome, cor:a.cor, p:taxaDaAplicacao(a), pctCheio:of?of.pct:null, condicoes:of?String(of.condicoes||'').split(/\.\s/)[0]:'', itens:[], valor:0, saldo:0, rendeu:0, porDia:0, liquido:0, iof:0, acima:0});
-    const g=grupos.get(k); g.itens.push({a, e}); g.valor+=a.valor; g.saldo+=e.saldo; g.rendeu+=e.rendeu; g.porDia+=e.porDia; g.liquido+=e.liquido; g.iof+=e.iof; g.acima+=e.acimaDoLimite;
+    if(!grupos.has(k)) grupos.set(k, {k, inst:a.inst, nome:a.nome, cor:a.cor, p:taxaDaAplicacao(a), pctCheio:of?of.pct:null, condicoes:of?String(of.condicoes||'').split(/\.\s/)[0]:'', itens:[], valor:0, saldo:0, rendeu:0, porDia:0, liquido:0, iof:0, acima:0, corrigidoEm:null});
+    const g=grupos.get(k); g.itens.push({a, e}); g.valor+=a.valor; g.saldo+=e.saldo; g.rendeu+=e.rendeu; g.porDia+=e.porDia; g.liquido+=e.liquido; g.iof+=e.iof; g.acima+=e.acimaDoLimite; if(a.corrigidoEm && (!g.corrigidoEm || a.corrigidoEm>g.corrigidoEm)) g.corrigidoEm=a.corrigidoEm;
   });
   const gs=[...grupos.values()].sort((x,y)=>y.saldo-x.saldo);
   const tot=gs.reduce((t,g)=>({valor:t.valor+g.valor, saldo:t.saldo+g.saldo, rendeu:t.rendeu+g.rendeu, porDia:t.porDia+g.porDia, liquido:t.liquido+g.liquido, iof:t.iof+g.iof}), {valor:0,saldo:0,rendeu:0,porDia:0,liquido:0,iof:0});
@@ -631,11 +632,14 @@ function cardGrupoCart(g){
   const varias=g.itens.length>1;
   return '<div class="alerta-card cart-item">'+
     '<div class="of-top">'+logo(g.inst, g.cor)+'<div class="nm"><small>'+esc(g.inst)+' · '+esc(taxaAplTxt(p))+(p.limite?' até '+brl0(p.limite):'')+'</small><b>'+esc(g.nome)+'</b></div></div>'+
-    '<div class="cart-nums"><div><small>Hoje</small><b>'+brl(g.saldo)+'</b></div><div><small>Rendeu (bruto)</small><b class="pos">+'+brl(g.rendeu)+'</b></div><div><small>Se tirar hoje</small><b>'+brl(g.liquido)+'</b></div></div>'+
-    '<p class="nota">'+(venceu?'':'Rende cerca de '+brl(g.porDia)+' por dia útil (sem fim de semana e feriado). ')+'"Se tirar hoje" já desconta '+(g.iof>0?'IOF e IR':'o IR')+'.</p>'+
+    '<div class="cart-nums"><div><small>Hoje</small><b>'+brl(g.saldo)+'</b></div><div><small>Rendeu</small><b class="'+(g.rendeu<0?'':'pos')+'">'+sinal(g.rendeu)+'</b></div><div><small>Por dia útil</small><b>'+(venceu?'—':'~'+brl(g.porDia))+'</b></div></div>'+
+    (g.corrigidoEm?'<p class="nota">Saldo corrigido por você em '+dBR(g.corrigidoEm)+'. Daqui pra frente o Radar soma o rendimento a partir dele.</p>':'')+
     (p.semCondicao?'<p class="cart-dica">Contei '+fNum(p.pct)+'% do CDI, que é o que essa conta paga sem condição. Pros '+fNum(g.pctCheio)+'% é preciso: '+esc(g.condicoes)+'. Se você cumpre, toque em Editar e marque "Sim".</p>':'')+
     (venceu?'<p class="nota">Venceu: o dinheiro já deve ter voltado pra sua conta no banco. Se for o caso, tire daqui e anote onde ele foi parar.</p>':'')+
     (g.acima>0?'<p class="cart-dica">Aqui os '+fNum(p.pct)+'% valem até '+brl0(p.limite)+'. Os '+brl0(g.acima)+' de cima rendem '+fNum(p.pctAcima??100)+'% do CDI. Dá pra levar esse resto pra outro lugar que pague mais.</p>':'')+
+    (S.app.cartCorrigir===g.k
+      ? '<div class="confirma"><label for="c-corr"><b>Quanto aparece hoje no app do banco?</b></label>'+moneyInput('c-corr','app.cartCorrigirValor',S.app.cartCorrigirValor,'0')+'<p class="nota">Coloque o saldo desse lugar no banco. O Radar ajusta e continua a conta a partir dele.</p>'+(S.app.erro?'<p class="erro-msg">'+esc(S.app.erro)+'</p>':'')+'<div class="row"><button class="btn btn-pri btn-sm" data-a="cart-corr-salvar">Salvar</button><button class="btn btn-claro btn-sm" data-a="cart-corr-cancelar">Cancelar</button></div></div>'
+      : '<button class="btn-txt" style="align-self:flex-start" data-a="cart-corrigir" data-id="'+esc(g.k)+'">O banco mostra outro valor? Corrigir</button>')+
     '<div class="cart-lista">'+g.itens.map(({a,e})=>'<div class="cart-linha"><span>'+brl(a.valor)+' em '+dBR(a.aplicadoEm)+(a.vencimento?' · vence '+dBR(a.vencimento):'')+'</span><button class="btn-txt" data-a="cart-editar" data-id="'+a.id+'">Editar</button></div>').join('')+'</div>'+
     '<button class="btn-txt" style="align-self:flex-start" data-a="cart-mais" data-id="'+g.itens[0].a.id+'">+ Coloquei mais aqui</button>'+
     (varias?'':'')+'</div>';
@@ -676,14 +680,29 @@ function salvarCart(){
     base:d.base, pct:d.pct, taxaFixa:d.taxaFixa, promoMeses:d.promoMeses||null, pctDepois:d.pctDepois, limite:d.limite, pctAcima:d.pctAcima,
     isentoIR:d.outro ? d.ir==='nao' : !!d.isentoIR, vencimento:d.vencimento||null, valor:Math.round(d.valor*100)/100, aplicadoEm:d.aplicadoEm,
     cumpreCondicao: o && temCondicao(o) ? (d.cumpre==='sim' ? true : d.cumpre==='nao' ? false : null) : null};
+  // correção manual continua valendo só se o valor e a data do depósito não mudaram
+  const antes=d.id && S.carteira.find(x=>x.id===d.id);
+  if(antes && antes.saldoCorrigido!=null && antes.valor===a.valor && antes.aplicadoEm===a.aplicadoEm){ a.saldoCorrigido=antes.saldoCorrigido; a.corrigidoEm=antes.corrigidoEm; }
   if(pedeTaxa){ const t=d.taxa||0; if(a.base==='CDI'){ a.pct=t; a.taxaFixa=null; } else { a.taxaFixa=t; a.pct=100; } }
   if(d.outro){ a.promoMeses=null; a.pctDepois=null; a.limite=null; a.pctAcima=null; }
   const i=S.carteira.findIndex(x=>x.id===a.id); if(i>=0) S.carteira[i]=a; else S.carteira.push(a);
   db.salvarAplicacao(a); S.app.cartDraft=null; toast('Anotado na sua carteira.');
 }
+// Corrige o saldo de um lugar (grupo) pelo que aparece no banco. Se houver vários depósitos, divide na proporção de cada um.
+function corrigirSaldo(){
+  const v=S.app.cartCorrigirValor, g=calcCarteira().gs.find(x=>x.k===S.app.cartCorrigir);
+  if(!g) { S.app.cartCorrigir=null; return; }
+  if(!(v>0)) return void (S.app.erro='Coloque o valor que aparece no banco.');
+  const hoje=hojeISO();
+  g.itens.forEach(({a,e})=>{
+    const parte = g.saldo>0 ? e.saldo/g.saldo : 1/g.itens.length;
+    const ap=S.carteira.find(x=>x.id===a.id); if(!ap) return;
+    ap.saldoCorrigido=Math.round(v*parte*100)/100; ap.corrigidoEm=hoje; db.salvarAplicacao(ap);
+  });
+  S.app.cartCorrigir=null; S.app.cartCorrigirValor=null; S.app.erro=''; toast('Pronto, corrigi o saldo.');
+}
 function telaCarteira(){
   const topo=cabTab('<h2>Minha carteira</h2>','<small>Anote quanto você colocou em cada lugar. O Radar estima quanto está rendendo.</small>');
-  const aviso='<p class="cart-aviso">São estimativas feitas com as taxas que o Radar acompanha e o CDI do dia. Só contam dias úteis, e o rendimento de hoje só entra amanhã de madrugada, como no banco. O dia do depósito conta pela metade, porque o Radar não sabe a hora em que o dinheiro entrou. Diferenças de alguns centavos são normais. O valor que vale é o do app do banco.</p>';
   if(!S.conta) return '<div class="pad">'+topo+'<p class="vazio">Guarde aqui quanto você colocou em cada cofrinho, CDB ou Tesouro, e veja quanto está rendendo todo dia.<br><br>Dica: muitos cofrinhos só pagam a taxa maior até R$ 5 mil. Dividir entre vários ajuda a render mais.</p><button class="btn btn-pri" data-a="cart-nova">Criar conta pra montar minha carteira</button></div>';
   if(S.app.cartDraft) return '<div class="pad">'+topo+formCart()+'</div>';
   if(!S.carteira.length) return '<div class="pad">'+topo+'<p class="vazio">Sua carteira está vazia. Anote quanto você colocou em cada cofrinho, CDB ou Tesouro, e o Radar calcula quanto está rendendo todo dia.<br><br>Dica: muitos cofrinhos só pagam a taxa maior até R$ 5 mil. Dividir entre vários ajuda a render mais.</p><button class="btn btn-pri" data-a="cart-nova">+ Anotar uma aplicação</button></div>';
@@ -691,12 +710,11 @@ function telaCarteira(){
   return '<div class="pad">'+topo+
     '<div class="cart-resumo"><small>Na carteira hoje (estimado)</small><b class="tot">'+brl(tot.saldo)+'</b>'+
       '<div class="cart-res-linha"><span>Você colocou</span><b>'+brl(tot.valor)+'</b></div>'+
-      '<div class="cart-res-linha"><span>Rendeu até agora (bruto)</span><b class="pos">+'+brl(tot.rendeu)+'</b></div>'+
+      '<div class="cart-res-linha"><span>Rendeu até agora</span><b class="pos">'+sinal(tot.rendeu)+'</b></div>'+
       '<div class="cart-res-linha"><span>Rendendo por dia útil</span><b>~'+brl(tot.porDia)+'</b></div>'+
-      '<p class="nota-clara">Se tirasse tudo hoje: cerca de '+brl(tot.liquido)+', já com '+(tot.iof>0?'IOF e IR descontados':'o IR descontado')+'.</p>'+
-      (tot.iof>0?'<p class="nota-clara">Nos primeiros 30 dias o IOF come quase todo o rendimento de quem tira o dinheiro (96% no 1º dia, zera no 30º). Se deixar o dinheiro lá, ele vai diminuindo e some no 30º dia.</p>':'')+'</div>'+
+      '<p class="cart-aviso-forte">Isso é uma simulação, e pode ter diferença de valor. O que vale de verdade é o que está no app do banco. Se estiver diferente, toque em "Corrigir" no card.</p></div>'+
     gs.map(cardGrupoCart).join('')+
-    '<button class="btn btn-pri" data-a="cart-nova">+ Anotar uma aplicação</button>'+aviso+'</div>';
+    '<button class="btn btn-pri" data-a="cart-nova">+ Anotar uma aplicação</button></div>';
 }
 function telaVoce(){
   const r=RENDAS.find(o=>o.id===S.profile.renda);
@@ -943,6 +961,9 @@ document.addEventListener('click', e=>{
     case 'cart-editar': { const ap=S.carteira.find(x=>x.id===id); if(ap) S.app.cartDraft=draftDeAplicacao(ap); break; }
     case 'cart-mais': { const ap=S.carteira.find(x=>x.id===id); if(ap){ const d=draftDeAplicacao(ap); delete d.id; d.valor=null; d.aplicadoEm=hojeISO(); S.app.cartDraft=d; } break; }
     case 'cart-cancelar': S.app.cartDraft=null; break;
+    case 'cart-corrigir': { const g=calcCarteira().gs.find(x=>x.k===id); S.app.cartCorrigir=id; S.app.cartCorrigirValor=g?Math.round(g.saldo*100)/100:null; S.app.erro=''; break; }
+    case 'cart-corr-cancelar': S.app.cartCorrigir=null; S.app.erro=''; break;
+    case 'cart-corr-salvar': corrigirSaldo(); break;
     case 'cart-salvar': salvarCart(); break;
     case 'cart-excluir': { const d=S.app.cartDraft; if(d && d.id){ S.carteira=S.carteira.filter(x=>x.id!==d.id); db.excluirAplicacao(d.id); toast('Tirei da sua carteira.'); } S.app.cartDraft=null; break; }
     default: return;
