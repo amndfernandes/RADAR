@@ -98,6 +98,7 @@ function campoHtml([k, rot, tipo, extra], v) {
   if (tipo === 'select') return '<div class="campo"><label for="' + id + '">' + rot + '</label><select class="sel" id="' + id + '">' + extra.map(([ov, ol]) => '<option value="' + ov + '"' + (v === ov ? ' selected' : '') + '>' + ol + '</option>').join('') + '</select></div>';
   const t = tipo === 'date' ? 'date' : 'text', im = tipo === 'num' || tipo === 'int' ? ' inputmode="decimal"' : '';
   const val = v == null ? '' : (tipo === 'num' ? String(v).replace('.', ',') : v);
+  if (tipo === 'date') return '<div class="campo"><label for="' + id + '">' + rot + '</label><input class="txt" id="' + id + '" type="date" value="' + esc(v || '') + '"><button type="button" class="btn-txt" style="align-self:flex-start;font-size:13px" data-a="limpar-data" data-k="' + k + '">Apagar data</button></div>';
   return '<div class="campo"><label for="' + id + '">' + rot + (OBRIG.includes(k) ? ' *' : '') + '</label><input class="txt" id="' + id + '" type="' + t + '"' + im + ' value="' + esc(val) + '"' + (extra && typeof extra === 'string' ? ' placeholder="' + esc(extra) + '"' : '') + '></div>';
 }
 const rotulo = k => { const c = CAMPOS.find(x => x[0] === k); return c ? c[1].replace(/\s*\(.*\)$/, '') : k; };
@@ -261,6 +262,7 @@ document.addEventListener('click', async ev => {
     }
     case 'pausar': { const o = S.ofertas.find(x => x.id === S.edit.ofertaId); const r = await supa.from('ofertas').update({ ativa: !o.ativa }).eq('id', o.id); if (r.error) S.erro = r.error.message; else { toast(o.ativa ? 'Oferta tirada do app.' : 'Oferta de volta no app.'); await carregar(); } break; }
     case 'conferido': { const r = await supa.from('ofertas').update({ conferido_em: new Date().toISOString() }).eq('id', S.edit.ofertaId); if (!r.error) { toast('Marcada como conferida agora.'); await carregar(); } break; }
+    case 'limpar-data': { const i = document.getElementById('f-' + b.dataset.k); if (i) i.value = ''; return; } // no iPhone o campo de data não deixa apagar
     default: return;
   }
   render();
