@@ -411,7 +411,6 @@ body.pagina-painel .painel{max-width:1200px;margin:0 auto}
 .cart-linha{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--tinta-2);border-top:1px solid var(--linha);padding-top:2px}
 .cart-linha .btn-txt{font-size:12.5px}
 .cart-dica{font-size:12.5px;background:var(--laranja-bg,#FFF1E6);border-radius:10px;padding:8px 10px;line-height:1.35}
-.cart-aviso-forte{font-size:13.5px;line-height:1.45;color:#fff;background:rgba(255,255,255,.1);border-left:3px solid var(--laranja,#FF7A2F);border-radius:8px;padding:9px 11px;margin-top:4px}
 .cart-aviso{font-size:11px;color:var(--tinta-2);line-height:1.4;margin-top:4px}
 .cart-form{gap:12px}
 

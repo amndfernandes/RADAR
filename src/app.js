@@ -632,7 +632,7 @@ function cardGrupoCart(g){
   const varias=g.itens.length>1;
   return '<div class="alerta-card cart-item">'+
     '<div class="of-top">'+logo(g.inst, g.cor)+'<div class="nm"><small>'+esc(g.inst)+' · '+esc(taxaAplTxt(p))+(p.limite?' até '+brl0(p.limite):'')+'</small><b>'+esc(g.nome)+'</b></div></div>'+
-    '<div class="cart-nums"><div><small>Hoje</small><b>'+brl(g.saldo)+'</b></div><div><small>Rendeu</small><b class="'+(g.rendeu<0?'':'pos')+'">'+sinal(g.rendeu)+'</b></div><div><small>Por dia útil</small><b>'+(venceu?'—':'~'+brl(g.porDia))+'</b></div></div>'+
+    '<div class="cart-nums" style="grid-template-columns:repeat(2,1fr)"><div><small>Saldo</small><b>'+brl(g.saldo)+'</b></div><div><small>Rendeu</small><b class="'+(g.rendeu<0?'':'pos')+'">'+sinal(g.rendeu)+'</b></div></div>'+
     (g.corrigidoEm?'<p class="nota">Saldo corrigido por você em '+dBR(g.corrigidoEm)+'. Daqui pra frente o Radar soma o rendimento a partir dele.</p>':'')+
     (p.semCondicao?'<p class="cart-dica">Contei '+fNum(p.pct)+'% do CDI, que é o que essa conta paga sem condição. Pros '+fNum(g.pctCheio)+'% é preciso: '+esc(g.condicoes)+'. Se você cumpre, toque em Editar e marque "Sim".</p>':'')+
     (venceu?'<p class="nota">Venceu: o dinheiro já deve ter voltado pra sua conta no banco. Se for o caso, tire daqui e anote onde ele foi parar.</p>':'')+
@@ -712,7 +712,7 @@ function telaCarteira(){
       '<div class="cart-res-linha"><span>Você colocou</span><b>'+brl(tot.valor)+'</b></div>'+
       '<div class="cart-res-linha"><span>Rendeu até agora</span><b class="pos">'+sinal(tot.rendeu)+'</b></div>'+
       '<div class="cart-res-linha"><span>Rendendo por dia útil</span><b>~'+brl(tot.porDia)+'</b></div>'+
-      '<p class="cart-aviso-forte">Isso é uma simulação, e pode ter diferença de valor. O que vale de verdade é o que está no app do banco. Se estiver diferente, toque em "Corrigir" no card.</p></div>'+
+      '<p class="nota-clara">Isso é uma simulação e pode haver divergências de valor. O que vale de verdade é o valor que está no app do banco.</p></div>'+
     gs.map(cardGrupoCart).join('')+
     '<button class="btn btn-pri" data-a="cart-nova">+ Anotar uma aplicação</button></div>';
 }
