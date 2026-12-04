@@ -16,11 +16,15 @@ export function diasDoTexto(t) {
   return null;
 }
 
+const prazoTxt = d => d % 365 === 0 ? (d / 365 === 1 ? '1 ano' : d / 365 + ' anos') : Math.round(d / 30.44) >= 1 && Math.abs(d - Math.round(d / 30.44) * 30.44) < 4 ? Math.round(d / 30.44) + (Math.round(d / 30.44) === 1 ? ' mês' : ' meses') : d + ' dias';
+
 export function ofertaParaTela(r, mudancas = []) {
   const hoje = Date.now();
   const venc = r.vencimento ? new Date(r.vencimento + 'T12:00:00-03:00').getTime() : null;
-  const diasVenc = venc ? Math.max(0, Math.ceil((venc - hoje) / 864e5)) : 0;
-  const lock = r.so_no_vencimento && venc;
+  // Vencimento pode ser data fixa ou prazo contado da aplicação (carência em dias, ex.: 365)
+  const prazoDias = r.so_no_vencimento && !venc && r.carencia_dias > 0 ? r.carencia_dias : null;
+  const diasVenc = venc ? Math.max(0, Math.ceil((venc - hoje) / 864e5)) : (prazoDias || 0);
+  const lock = r.so_no_vencimento && (venc || prazoDias);
   return {
     id: r.id, inst: r.instituicao, cor: r.cor || null, nome: r.nome, tipo: r.tipo, tipoLabel: r.tipo_label || undefined,
     min: n(r.minimo), minimoData: r.minimo_data || null, pct: n(r.pct), pctDepois: n(r.pct_depois), promoMeses: r.promo_meses,
@@ -28,9 +32,9 @@ export function ofertaParaTela(r, mudancas = []) {
     lockMeses: lock ? Math.max(1, Math.round(diasVenc / 30.44)) : 0,
     carenciaDias: lock ? diasVenc : r.carencia_dias,
     rendeDepois: n(r.rende_depois), inicioDias: r.inicio_rendimento ?? null,
-    limite: n(r.limite_valor), pctAcima: n(r.pct_acima), vencimento: r.vencimento || null,
+    limite: n(r.limite_valor), pctAcima: n(r.pct_acima), vencimento: r.vencimento || null, prazoDias,
     creditoDias: r.credito_dias ?? diasDoTexto(r.credito_texto),
-    pedir: lock ? 'Só no vencimento (' + dataBR(r.vencimento) + ')' : (r.pedir_texto || ''),
+    pedir: lock ? (venc ? 'Só no vencimento (' + dataBR(r.vencimento) + ')' : 'Só no vencimento, ' + prazoTxt(prazoDias) + ' depois de aplicar') : (r.pedir_texto || ''),
     creditoTexto: r.credito_texto || '',
     protecao: r.protecao || '', condicoes: r.condicoes || '', validade: r.validade || '',
     fonte: r.fonte_url, fonteNome: r.fonte_nome,

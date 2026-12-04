@@ -24,9 +24,9 @@ const CAMPOS = [
   ['pct_acima', 'O que passar do teto rende quanto (% do CDI; vazio = 100)', 'num'],
   ['rende_depois', 'Depois do vencimento: quanto rende o saldo da conta (% do CDI; vazio = 100)', 'num'],
   ['isento_ir', 'Isento de IR (LCI/LCA)', 'bool'],
-  ['carencia_dias', 'Carência: dias até poder pedir o resgate', 'int'],
+  ['carencia_dias', 'Carência: dias até poder pedir o resgate (CDB que vence X dias depois de aplicar: coloque aqui, ex.: 365)', 'int'],
   ['so_no_vencimento', 'Resgate só no vencimento', 'bool'],
-  ['vencimento', 'Vencimento', 'date'],
+  ['vencimento', 'Vencimento (só se for data fixa; se vence 1 ano depois de aplicar, deixe vazio)', 'date'],
   ['pedir_texto', 'Quando dá pra pedir o resgate (texto)', 'text', 'Ex.: Qualquer dia e hora · Qualquer dia útil, até 16h'],
   ['credito_dias', 'Quando cai na conta (dias úteis; vazio = tenta entender pelo texto abaixo)', 'int'],
   ['credito_texto', 'Como cai na conta (texto)', 'text', 'Ex.: Na hora, via Pix pra conta do banco · 1 dia útil depois do pedido (D+1)'],
@@ -189,7 +189,7 @@ function validar(d) {
   for (const k of OBRIG) if (d[k] == null || d[k] === '') return 'Preencha: ' + CAMPOS.find(c => c[0] === k)[1] + '.';
   if (d.cor && !/^#[0-9a-fA-F]{6}$/.test(d.cor)) return 'A cor precisa ser um código como #820AD1.';
   if (!/^https:\/\//.test(d.fonte_url)) return 'O link da fonte precisa começar com https://';
-  if (d.so_no_vencimento && !d.vencimento) return 'Coloque a data de vencimento.';
+  if (d.so_no_vencimento && !d.vencimento && !(d.carencia_dias > 0)) return 'Coloque a data de vencimento ou, se ele vence um tempo depois de aplicar, os dias na Carência (ex.: 365).';
   if ((d.indexador === 'Pre' || d.indexador === 'IPCA') && d.taxa_fixa == null) return 'Coloque a taxa fixa ao ano.';
   if (d.promo_meses && d.pct_depois == null) return 'Coloque o % depois da promoção.';
   return null;
