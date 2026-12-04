@@ -18,7 +18,7 @@ export const temCondicao = o => !!o && o.pctDepois != null && !o.promoMeses && N
  * conta com a taxa sem a condição (pctDepois), sem teto. Melhor errar pra menos.
  */
 export function taxaEfetiva(o, cumpre) {
-  const base = { base: o.base, pct: o.pct, taxaFixa: o.taxaFixa, promoMeses: o.promoMeses, pctDepois: o.pctDepois, limite: o.limite, pctAcima: o.pctAcima, isentoIR: !!o.isentoIR };
+  const base = { inicioDias: o.inicioDias ?? null, base: o.base, pct: o.pct, taxaFixa: o.taxaFixa, promoMeses: o.promoMeses, pctDepois: o.pctDepois, limite: o.limite, pctAcima: o.pctAcima, isentoIR: !!o.isentoIR };
   if (temCondicao(o) && cumpre !== true) return Object.assign(base, { pct: o.pctDepois, limite: null, pctAcima: null, semCondicao: true });
   return base;
 }
@@ -39,6 +39,7 @@ const fatorDia = a => Math.pow(1 + a / 100, 1 / 252) - 1;
  * Rende em dias úteis. O rendimento de cada dia só aparece de madrugada do dia seguinte (é assim no Mercado Pago),
  * então hoje ainda não conta. O dia do depósito conta pela metade: o banco paga só a parte do dia em que o dinheiro
  * já estava lá, e o Radar não sabe a hora. Para no vencimento.
+ * inicioDias = 1: o banco só começa a render no dia útil seguinte ao depósito (ex.: PicPay), sem meio dia.
  * Correção manual: se a pessoa disse que o banco mostrava saldoCorrigido no dia corrigidoEm (de manhã, já com o
  * rendimento até a véspera), a conta recomeça desse valor, contando dia inteiro a partir de corrigidoEm.
  */
@@ -58,7 +59,9 @@ export function estimar(p, ref, hoje) {
   // Vencimento: o dia do vencimento não rende mais. Sem vencimento: conta até ontem.
   for (let d = inicioConta; d < fim; d = new Date(d.getTime() + DIA)) {
     if (!ehUtil(d)) continue;
-    const peso = !corr && d.getTime() === ini.getTime() ? 0.5 : 1;
+    const noDeposito = !corr && d.getTime() === ini.getTime();
+    if (noDeposito && p.inicioDias === 1) continue;
+    const peso = noDeposito ? 0.5 : 1;
     const m = Math.floor((d - ini) / DIA / 30.44);
     saldos = saldos.map((s, i) => s * Math.pow(1 + fatorDia(taxaAnual(p, pctParte(partes[i][1], m), ref)), peso));
     diasUteis += peso;
