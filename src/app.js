@@ -1,6 +1,6 @@
 import * as db from './db.js';
 import { corDoBanco, corTexto } from './cores.js';
-import { estimar, taxaEfetiva, temCondicao, centavos } from './carteira.js';
+import { estimar, taxaEfetiva, temCondicao } from './carteira.js';
 import './style.css';
 
 // ---------- Constantes e utilidades ----------
@@ -631,7 +631,7 @@ function cardGrupoCart(g){
   const varias=g.itens.length>1;
   return '<div class="alerta-card cart-item">'+
     '<div class="of-top">'+logo(g.inst, g.cor)+'<div class="nm"><small>'+esc(g.inst)+' · '+esc(taxaAplTxt(p))+(p.limite?' até '+brl0(p.limite):'')+'</small><b>'+esc(g.nome)+'</b></div></div>'+
-    '<div class="cart-nums"><div><small>Hoje</small><b>'+brl(centavos(g.saldo))+'</b></div><div><small>Rendeu (bruto)</small><b class="pos">+'+brl(centavos(g.rendeu))+'</b></div><div><small>Se tirar hoje</small><b>'+brl(centavos(g.liquido))+'</b></div></div>'+
+    '<div class="cart-nums"><div><small>Hoje</small><b>'+brl(g.saldo)+'</b></div><div><small>Rendeu (bruto)</small><b class="pos">+'+brl(g.rendeu)+'</b></div><div><small>Se tirar hoje</small><b>'+brl(g.liquido)+'</b></div></div>'+
     '<p class="nota">'+(venceu?'':'Rende cerca de '+brl(g.porDia)+' por dia útil (sem fim de semana e feriado). ')+'"Se tirar hoje" já desconta '+(g.iof>0?'IOF e IR':'o IR')+'.</p>'+
     (p.semCondicao?'<p class="cart-dica">Contei '+fNum(p.pct)+'% do CDI, que é o que essa conta paga sem condição. Pros '+fNum(g.pctCheio)+'% é preciso: '+esc(g.condicoes)+'. Se você cumpre, toque em Editar e marque "Sim".</p>':'')+
     (venceu?'<p class="nota">Venceu: o dinheiro já deve ter voltado pra sua conta no banco. Se for o caso, tire daqui e anote onde ele foi parar.</p>':'')+
@@ -683,7 +683,7 @@ function salvarCart(){
 }
 function telaCarteira(){
   const topo=cabTab('<h2>Minha carteira</h2>','<small>Anote quanto você colocou em cada lugar. O Radar estima quanto está rendendo.</small>');
-  const aviso='<p class="cart-aviso">São estimativas feitas com as taxas que o Radar acompanha e o CDI do dia. Só contam dias úteis, e os centavos são cortados como no banco. Diferenças de alguns centavos são normais, porque cada banco credita o rendimento num horário e conta os feriados do seu jeito. O valor que vale é o do app do banco.</p>';
+  const aviso='<p class="cart-aviso">São estimativas feitas com as taxas que o Radar acompanha e o CDI do dia. Só contam dias úteis, e o rendimento de hoje só entra amanhã de madrugada, como no banco. O dia do depósito conta pela metade, porque o Radar não sabe a hora em que o dinheiro entrou. Diferenças de alguns centavos são normais. O valor que vale é o do app do banco.</p>';
   if(!S.conta) return '<div class="pad">'+topo+'<p class="vazio">Guarde aqui quanto você colocou em cada cofrinho, CDB ou Tesouro, e veja quanto está rendendo todo dia.<br><br>Dica: muitos cofrinhos só pagam a taxa maior até R$ 5 mil. Dividir entre vários ajuda a render mais.</p><button class="btn btn-pri" data-a="cart-nova">Criar conta pra montar minha carteira</button></div>';
   if(S.app.cartDraft) return '<div class="pad">'+topo+formCart()+'</div>';
   if(!S.carteira.length) return '<div class="pad">'+topo+'<p class="vazio">Sua carteira está vazia. Anote quanto você colocou em cada cofrinho, CDB ou Tesouro, e o Radar calcula quanto está rendendo todo dia.<br><br>Dica: muitos cofrinhos só pagam a taxa maior até R$ 5 mil. Dividir entre vários ajuda a render mais.</p><button class="btn btn-pri" data-a="cart-nova">+ Anotar uma aplicação</button></div>';
@@ -691,9 +691,9 @@ function telaCarteira(){
   return '<div class="pad">'+topo+
     '<div class="cart-resumo"><small>Na carteira hoje (estimado)</small><b class="tot">'+brl(tot.saldo)+'</b>'+
       '<div class="cart-res-linha"><span>Você colocou</span><b>'+brl(tot.valor)+'</b></div>'+
-      '<div class="cart-res-linha"><span>Rendeu até agora (bruto)</span><b class="pos">+'+brl(centavos(tot.rendeu))+'</b></div>'+
+      '<div class="cart-res-linha"><span>Rendeu até agora (bruto)</span><b class="pos">+'+brl(tot.rendeu)+'</b></div>'+
       '<div class="cart-res-linha"><span>Rendendo por dia útil</span><b>~'+brl(tot.porDia)+'</b></div>'+
-      '<p class="nota-clara">Se tirasse tudo hoje: cerca de '+brl(centavos(tot.liquido))+', já com '+(tot.iof>0?'IOF e IR descontados':'o IR descontado')+'.</p>'+
+      '<p class="nota-clara">Se tirasse tudo hoje: cerca de '+brl(tot.liquido)+', já com '+(tot.iof>0?'IOF e IR descontados':'o IR descontado')+'.</p>'+
       (tot.iof>0?'<p class="nota-clara">Nos primeiros 30 dias o IOF come quase todo o rendimento de quem tira o dinheiro (96% no 1º dia, zera no 30º). Se deixar o dinheiro lá, ele vai diminuindo e some no 30º dia.</p>':'')+'</div>'+
     gs.map(cardGrupoCart).join('')+
     '<button class="btn btn-pri" data-a="cart-nova">+ Anotar uma aplicação</button>'+aviso+'</div>';
