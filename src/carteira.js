@@ -5,6 +5,24 @@ const DIA = 864e5;
 const dataLocal = s => new Date(s + 'T12:00:00Z');
 const ehUtil = d => { const w = d.getUTCDay(); return w !== 0 && w !== 6; };
 export const aliqIR = dias => dias <= 180 ? 0.225 : dias <= 360 ? 0.20 : dias <= 720 ? 0.175 : 0.15;
+// IOF regressivo (tabela oficial): no 1º dia leva 96% do rendimento, cai até 3% no 29º e zera a partir do 30º dia corrido.
+const TAB_IOF = [96, 93, 90, 86, 83, 80, 76, 73, 70, 66, 63, 60, 56, 53, 50, 46, 43, 40, 36, 33, 30, 26, 23, 20, 16, 13, 10, 6, 3];
+export const aliqIOF = dias => dias <= 0 ? 0 : dias >= 30 ? 0 : TAB_IOF[dias - 1] / 100;
+/** Corta nos centavos, como os bancos mostram (R$ 0,0394 aparece como R$ 0,03). */
+export const centavos = v => Math.floor((v || 0) * 100 + 1e-9) / 100;
+
+/** A taxa maior da oferta depende de uma condição (ex.: depositar R$ 1.000 por mês)? */
+export const temCondicao = o => !!o && o.pctDepois != null && !o.promoMeses && Number(o.pct) > Number(o.pctDepois);
+
+/**
+ * Taxa que a aplicação realmente recebe. Se a oferta tem condição e a pessoa não confirmou que cumpre,
+ * conta com a taxa sem a condição (pctDepois), sem teto. Melhor errar pra menos.
+ */
+export function taxaEfetiva(o, cumpre) {
+  const base = { base: o.base, pct: o.pct, taxaFixa: o.taxaFixa, promoMeses: o.promoMeses, pctDepois: o.pctDepois, limite: o.limite, pctAcima: o.pctAcima, isentoIR: !!o.isentoIR };
+  if (temCondicao(o) && cumpre !== true) return Object.assign(base, { pct: o.pctDepois, limite: null, pctAcima: null, semCondicao: true });
+  return base;
+}
 
 /** Taxa anual (%) de uma aplicação no mês m desde que foi feita. pctUsado: % do indexador. */
 function taxaAnual(p, pctUsado, ref) {
@@ -43,6 +61,8 @@ export function estimar(p, ref, hoje) {
   const venceu = !!(venc && venc <= fimHoje);
   const mHoje = Math.floor((fimHoje - ini) / DIA / 30.44);
   const porDia = venceu ? 0 : saldos.reduce((a, s, i) => a + s * fatorDia(taxaAnual(p, pctParte(partes[i][1], mHoje), ref)), 0);
-  const ir = p.isentoIR ? 0 : Math.max(0, rendeu) * aliqIR(diasCorridos);
-  return { saldo, rendeu, porDia, ir, liquido: saldo - ir, diasUteis, venceu, acimaDoLimite: lim != null ? valor - lim : 0 };
+  // Se tirar hoje: primeiro sai o IOF (só nos primeiros 29 dias), depois o IR sobre o que sobrou do rendimento
+  const iof = Math.max(0, rendeu) * aliqIOF(diasCorridos);
+  const ir = p.isentoIR ? 0 : Math.max(0, rendeu - iof) * aliqIR(diasCorridos);
+  return { saldo, rendeu, porDia, iof, ir, liquido: saldo - iof - ir, rendeuLiquido: rendeu - iof - ir, diasUteis, diasCorridos, venceu, acimaDoLimite: lim != null ? valor - lim : 0 };
 }
