@@ -1,10 +1,27 @@
 // Minha carteira: estimativa de quanto cada aplicação anotada à mão já rendeu.
 // Conta por dia útil (252 no ano), sem feriados: por isso pode dar alguns centavos de diferença do banco.
+// Conferido com o Cofrinho do Mercado Pago em 04/12/2026: R$ 100 a 115% do CDI, depósito na quinta, +R$ 0,03 na sexta.
 
 const DIA = 864e5;
 const dataLocal = s => new Date(s + 'T12:00:00Z');
 const ehUtil = d => { const w = d.getUTCDay(); return w !== 0 && w !== 6; };
 export const aliqIR = dias => dias <= 180 ? 0.225 : dias <= 360 ? 0.20 : dias <= 720 ? 0.175 : 0.15;
+// IOF regressivo (tabela oficial): no 1º dia leva 96% do rendimento, cai até 3% no 29º e zera a partir do 30º dia corrido.
+const TAB_IOF = [96, 93, 90, 86, 83, 80, 76, 73, 70, 66, 63, 60, 56, 53, 50, 46, 43, 40, 36, 33, 30, 26, 23, 20, 16, 13, 10, 6, 3];
+export const aliqIOF = dias => dias <= 0 ? 0 : dias >= 30 ? 0 : TAB_IOF[dias - 1] / 100;
+
+/** A taxa maior da oferta depende de uma condição (ex.: depositar R$ 1.000 por mês)? */
+export const temCondicao = o => !!o && o.pctDepois != null && !o.promoMeses && Number(o.pct) > Number(o.pctDepois);
+
+/**
+ * Taxa que a aplicação realmente recebe. Se a oferta tem condição e a pessoa não confirmou que cumpre,
+ * conta com a taxa sem a condição (pctDepois), sem teto. Melhor errar pra menos.
+ */
+export function taxaEfetiva(o, cumpre) {
+  const base = { base: o.base, pct: o.pct, taxaFixa: o.taxaFixa, promoMeses: o.promoMeses, pctDepois: o.pctDepois, limite: o.limite, pctAcima: o.pctAcima, isentoIR: !!o.isentoIR };
+  if (temCondicao(o) && cumpre !== true) return Object.assign(base, { pct: o.pctDepois, limite: null, pctAcima: null, semCondicao: true });
+  return base;
+}
 
 /** Taxa anual (%) de uma aplicação no mês m desde que foi feita. pctUsado: % do indexador. */
 function taxaAnual(p, pctUsado, ref) {
@@ -19,23 +36,32 @@ const fatorDia = a => Math.pow(1 + a / 100, 1 / 252) - 1;
 /**
  * p: { base, pct, taxaFixa, promoMeses, pctDepois, limite, pctAcima, isentoIR, vencimento, valor, aplicadoEm }
  * ref: { cdi, selic, ipca } em % ao ano. hoje: 'AAAA-MM-DD'.
- * Começa a render no dia útil seguinte ao depósito; para no vencimento.
+ * Rende em dias úteis. O rendimento de cada dia só aparece de madrugada do dia seguinte (é assim no Mercado Pago),
+ * então hoje ainda não conta. O dia do depósito conta pela metade: o banco paga só a parte do dia em que o dinheiro
+ * já estava lá, e o Radar não sabe a hora. Para no vencimento.
+ * Correção manual: se a pessoa disse que o banco mostrava saldoCorrigido no dia corrigidoEm (de manhã, já com o
+ * rendimento até a véspera), a conta recomeça desse valor, contando dia inteiro a partir de corrigidoEm.
  */
 export function estimar(p, ref, hoje) {
   const ini = dataLocal(p.aplicadoEm), fimHoje = dataLocal(hoje);
+  const corr = p.saldoCorrigido != null && p.corrigidoEm ? dataLocal(p.corrigidoEm) : null;
+  const inicioConta = corr || ini;
   const venc = p.vencimento ? dataLocal(p.vencimento) : null;
   const fim = venc && venc < fimHoje ? venc : fimHoje;
   const valor = Number(p.valor) || 0;
+  const base = corr ? Number(p.saldoCorrigido) : valor;
   // limite: até quanto vale o % (null = sem teto; 0 = todo o valor já passou do teto)
-  const lim = p.limite != null && p.limite >= 0 && valor > p.limite ? p.limite : null;
-  const partes = lim != null ? [[lim, false], [valor - lim, true]] : [[valor, false]];
+  const lim = p.limite != null && p.limite >= 0 && base > p.limite ? p.limite : null;
+  const partes = lim != null ? [[lim, false], [base - lim, true]] : [[base, false]];
   const pctParte = (acima, m) => acima ? (p.pctAcima ?? 100) : pctNoMes(p, m);
   let saldos = partes.map(([v]) => v), diasUteis = 0;
-  for (let d = new Date(ini.getTime() + DIA); d <= fim; d = new Date(d.getTime() + DIA)) {
+  // Vencimento: o dia do vencimento não rende mais. Sem vencimento: conta até ontem.
+  for (let d = inicioConta; d < fim; d = new Date(d.getTime() + DIA)) {
     if (!ehUtil(d)) continue;
+    const peso = !corr && d.getTime() === ini.getTime() ? 0.5 : 1;
     const m = Math.floor((d - ini) / DIA / 30.44);
-    saldos = saldos.map((s, i) => s * (1 + fatorDia(taxaAnual(p, pctParte(partes[i][1], m), ref))));
-    diasUteis++;
+    saldos = saldos.map((s, i) => s * Math.pow(1 + fatorDia(taxaAnual(p, pctParte(partes[i][1], m), ref)), peso));
+    diasUteis += peso;
   }
   const saldo = saldos.reduce((a, b) => a + b, 0);
   const rendeu = saldo - valor;
@@ -43,6 +69,8 @@ export function estimar(p, ref, hoje) {
   const venceu = !!(venc && venc <= fimHoje);
   const mHoje = Math.floor((fimHoje - ini) / DIA / 30.44);
   const porDia = venceu ? 0 : saldos.reduce((a, s, i) => a + s * fatorDia(taxaAnual(p, pctParte(partes[i][1], mHoje), ref)), 0);
-  const ir = p.isentoIR ? 0 : Math.max(0, rendeu) * aliqIR(diasCorridos);
-  return { saldo, rendeu, porDia, ir, liquido: saldo - ir, diasUteis, venceu, acimaDoLimite: lim != null ? valor - lim : 0 };
+  // Se tirar hoje: primeiro sai o IOF (só nos primeiros 29 dias), depois o IR sobre o que sobrou do rendimento
+  const iof = Math.max(0, rendeu) * aliqIOF(diasCorridos);
+  const ir = p.isentoIR ? 0 : Math.max(0, rendeu - iof) * aliqIR(diasCorridos);
+  return { saldo, rendeu, porDia, iof, ir, liquido: saldo - iof - ir, rendeuLiquido: rendeu - iof - ir, diasUteis, diasCorridos, venceu, acimaDoLimite: lim != null ? base - lim : 0 };
 }
