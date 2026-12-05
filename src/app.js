@@ -211,7 +211,10 @@ function situacao(o, meses){
   return {ok:true, pj, inicio:pj.inicio};
 }
 function ctxMeta(){ return S.app.contexto ? S.metas.find(m=>m.id===S.app.contexto) || null : null; }
-function metaComoP(m){ return {done:true, objetivo:m.objetivo, metaValor:m.metaValor, metaMeses:m.metaMeses, guardaAgora:m.guardado, guardaMes:m.guardaMes, precisa:m.precisa, renda:S.profile.renda}; }
+// Valor guardado da meta: o que a pessoa anotou na meta + aplicações da carteira ligadas a ela (com rendimento)
+function carteiraDaMeta(m){ if(!S.carteira||!S.carteira.some(a=>a.metaId===m.id)) return 0; let t=0; calcCarteira().gs.forEach(g=>g.itens.forEach(({a,e})=>{ if(a.metaId===m.id) t+=e.saldo; })); return t; }
+function guardadoMeta(m){ return (m.guardado||0)+carteiraDaMeta(m); }
+function metaComoP(m){ return {done:true, objetivo:m.objetivo, metaValor:m.metaValor, metaMeses:m.metaMeses, guardaAgora:guardadoMeta(m), guardaMes:m.guardaMes, precisa:m.precisa, renda:S.profile.renda}; }
 function ctxP(){ const m=ctxMeta(); return m ? metaComoP(m) : {done:false, renda:S.profile.renda}; }
 function simBase(){
   const m=ctxMeta();
@@ -579,15 +582,16 @@ function telaAlertas(){
     '<button class="btn btn-pri" data-a="novo-alerta" data-from="alertas">+ Novo alerta</button></div>';
 }
 function cardMeta(m){
-  const pc=Math.min(100, Math.round((m.guardado||0)/(m.metaValor||1)*100));
+  const daCart=carteiraDaMeta(m), tot=(m.guardado||0)+daCart;
+  const pc=Math.min(100, Math.round(tot/(m.metaValor||1)*100));
   const fimData = (()=>{ const d=brt(m.criadoEm); d.setUTCMonth(d.getUTCMonth()+m.metaMeses); return ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][d.getUTCMonth()]+'/'+d.getUTCFullYear(); })();
   const editando = S.app.atualizandoMeta===m.id;
   return '<div class="alerta-card meta-item'+(S.app.destaqueMeta===m.id?' destaque':'')+'" data-meta="'+m.id+'"'+(S.app.destaqueMeta===m.id?' style="border-color:var(--laranja-2);box-shadow:0 0 0 3px var(--laranja-bg)"':'')+'>'+
     '<div class="h"><b>'+esc(m.nome)+'</b></div>'+
-    '<div><p class="progresso" style="font-size:14px"><b>'+brl0(m.guardado||0)+'</b> de '+brl0(m.metaValor)+' guardados</p><div class="barra" style="background:var(--verde-3);margin-top:6px"><i style="width:'+Math.max(pc,2)+'%"></i></div>'+
+    '<div><p class="progresso" style="font-size:14px"><b>'+brl0(tot)+'</b> de '+brl0(m.metaValor)+' guardados</p>'+(daCart?'<p class="nota">'+(m.guardado?brl0(m.guardado)+' anotados aqui + ':'')+brl0(daCart)+' da sua carteira, já com rendimento</p>':'')+'<div class="barra" style="background:var(--verde-3);margin-top:6px"><i style="width:'+Math.max(pc,2)+'%"></i></div>'+
     '<p class="nota" style="margin-top:6px">'+pc+'% da meta · valor guardado atualizado em '+fData(m.atualizadoEm)+'</p></div>'+
     (editando
-      ? '<div class="confirma"><label for="u-'+m.id+'"><b>Quanto você já separou pra essa meta, no total?</b></label>'+moneyInput('u-'+m.id,'',m.guardado||0,'0').replace(' data-bind=""','')+'<p class="nota">Informe o total, não só o que entrou agora. O Radar não acessa sua conta: você atualiza quando quiser.</p>'+(S.app.erro?'<p class="erro-msg">'+esc(S.app.erro)+'</p>':'')+'<div class="row"><button class="btn btn-pri btn-sm" data-a="meta-salvar-guardado" data-id="'+m.id+'">Salvar</button><button class="btn btn-claro btn-sm" data-a="meta-cancelar">Cancelar</button></div></div>'
+      ? '<div class="confirma"><label for="u-'+m.id+'"><b>Quanto você já separou pra essa meta, no total'+(daCart?', fora o que está na carteira':'')+'?</b></label>'+moneyInput('u-'+m.id,'',m.guardado||0,'0').replace(' data-bind=""','')+'<p class="nota">Informe o total, não só o que entrou agora. O Radar não acessa sua conta: você atualiza quando quiser.</p>'+(S.app.erro?'<p class="erro-msg">'+esc(S.app.erro)+'</p>':'')+'<div class="row"><button class="btn btn-pri btn-sm" data-a="meta-salvar-guardado" data-id="'+m.id+'">Salvar</button><button class="btn btn-claro btn-sm" data-a="meta-cancelar">Cancelar</button></div></div>'
       : '<button class="btn btn-pri btn-sm" data-a="meta-atualizar" data-id="'+m.id+'">Atualizar valor guardado</button>')+
     '<div class="row"><button class="btn btn-claro btn-sm" data-a="ctx-meta" data-id="'+m.id+'">Ver opções</button><button class="btn btn-claro btn-sm" data-a="meta-editar" data-id="'+m.id+'">Editar meta</button></div></div>';
 }
@@ -643,7 +647,7 @@ function cardGrupoCart(g){
     (S.app.cartCorrigir===g.k
       ? '<div class="confirma"><label for="c-corr"><b>Quanto aparece hoje no app do banco?</b></label>'+moneyInput('c-corr','app.cartCorrigirValor',S.app.cartCorrigirValor,'0')+'<p class="nota">Coloque o saldo desse lugar no banco. O Radar ajusta e continua a conta a partir dele.</p>'+(S.app.erro?'<p class="erro-msg">'+esc(S.app.erro)+'</p>':'')+'<div class="row"><button class="btn btn-pri btn-sm" data-a="cart-corr-salvar">Salvar</button><button class="btn btn-claro btn-sm" data-a="cart-corr-cancelar">Cancelar</button></div></div>'
       : '<button class="btn-txt" style="align-self:flex-start" data-a="cart-corrigir" data-id="'+esc(g.k)+'">O banco mostra outro valor? Corrigir</button>')+
-    '<div class="cart-lista">'+g.itens.map(({a,e})=>'<div class="cart-linha"><span>'+brl(a.valor)+' em '+dBR(a.aplicadoEm)+(a.vencimento?' · vence '+dBR(a.vencimento):'')+'</span><button class="btn-txt" data-a="cart-editar" data-id="'+a.id+'">Editar</button></div>').join('')+'</div>'+
+    '<div class="cart-lista">'+g.itens.map(({a,e})=>'<div class="cart-linha"><span>'+brl(a.valor)+' em '+dBR(a.aplicadoEm)+(a.vencimento?' · vence '+dBR(a.vencimento):'')+(a.metaId&&S.metas.find(x=>x.id===a.metaId)?' · pra '+esc(S.metas.find(x=>x.id===a.metaId).nome):'')+'</span><button class="btn-txt" data-a="cart-editar" data-id="'+a.id+'">Editar</button></div>').join('')+'</div>'+
     '<button class="btn-txt" style="align-self:flex-start" data-a="cart-mais" data-id="'+g.itens[0].a.id+'">+ Coloquei mais aqui</button>'+
     (varias?'':'')+'</div>';
 }
@@ -666,6 +670,7 @@ function formCart(){
     (d.outro ? campo('c-ir','Paga IR?',sel('c-ir','app.cartDraft.ir',d.ir,[['sim','Sim'],['nao','Não (LCI, LCA)']])) : '')+
     campo('c-valor','Quanto você colocou?',moneyInput('c-valor','app.cartDraft.valor',d.valor,'0'))+
     campo('c-data','Quando?','<input class="txt" id="c-data" type="date" max="'+hojeISO()+'" data-bind="app.cartDraft.aplicadoEm" value="'+esc(d.aplicadoEm||'')+'">','Se você colocou dinheiro em dias diferentes, anote cada depósito separado. A conta fica mais certinha.')+
+    (S.metas.length ? campo('c-meta','É pra alguma meta? <span style="font-weight:500;color:var(--tinta-2)">(opcional)</span>',sel('c-meta','app.cartDraft.metaId',d.metaId||'',[['','Não']].concat(S.metas.map(m=>[m.id,esc(m.nome)]))),'Se escolher uma meta, esse valor passa a contar no quanto você já guardou pra ela.') : '')+
     (S.app.erro?'<p class="erro-msg">'+esc(S.app.erro)+'</p>':'')+
     '<div class="row"><button class="btn btn-pri btn-sm" data-a="cart-salvar">Salvar</button><button class="btn btn-claro btn-sm" data-a="cart-cancelar">Cancelar</button></div>'+
     (d.id?'<button class="btn-txt" style="align-self:flex-start;color:#B4421C" data-a="cart-excluir">Tirei esse dinheiro (apagar da carteira)</button>':'')+'</div>';
@@ -682,7 +687,7 @@ function salvarCart(){
   const a={id:d.id||crypto.randomUUID(), ofertaId:o?o.id:null, inst:(d.inst||'').trim(), nome:(d.nome||'').trim(), tipo:d.tipo, cor:d.cor||null,
     base:d.base, pct:d.pct, taxaFixa:d.taxaFixa, promoMeses:d.promoMeses||null, pctDepois:d.pctDepois, limite:d.limite, pctAcima:d.pctAcima,
     isentoIR:d.outro ? d.ir==='nao' : !!d.isentoIR, vencimento:d.vencimento||(o&&o.prazoDias?new Date(Date.parse(d.aplicadoEm+'T12:00:00Z')+o.prazoDias*864e5).toISOString().slice(0,10):null), valor:Math.round(d.valor*100)/100, aplicadoEm:d.aplicadoEm,
-    cumpreCondicao: o && temCondicao(o) ? (d.cumpre==='sim' ? true : d.cumpre==='nao' ? false : null) : null};
+    cumpreCondicao: o && temCondicao(o) ? (d.cumpre==='sim' ? true : d.cumpre==='nao' ? false : null) : null, metaId: S.metas.some(x=>x.id===d.metaId) ? d.metaId : null};
   // correção manual continua valendo só se o valor e a data do depósito não mudaram
   const antes=d.id && S.carteira.find(x=>x.id===d.id);
   if(antes && antes.saldoCorrigido!=null && antes.valor===a.valor && antes.aplicadoEm===a.aplicadoEm){ a.saldoCorrigido=antes.saldoCorrigido; a.corrigidoEm=antes.corrigidoEm; }

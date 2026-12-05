@@ -20,7 +20,7 @@ export const sair = async () => { mem.usuario = null; };
 export const usuarioAtual = async () => mem.usuario;
 export const aoMudarSessao = () => {};
 export const aoErro = () => {};
-export const carregarUsuario = async () => ({ perfil: mem.perfil, metas: [], alertas: [], seguindo: [], avisos: [], carteira: [] });
+export const carregarUsuario = async () => ({ perfil: mem.perfil, metas: globalThis.__metasFalsas || [], alertas: [], seguindo: [], avisos: [], carteira: [] });
 const log = (...a) => (globalThis.__gravacoes ||= []).push(a);
 export const salvarPerfil = async c => log('perfil', c);
 export const salvarMeta = async m => log('meta', m.id, m.nome);
