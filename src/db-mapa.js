@@ -39,6 +39,7 @@ export function ofertaParaTela(r, mudancas = []) {
     protecao: r.protecao || '', condicoes: r.condicoes || '', validade: r.validade || '',
     fonte: r.fonte_url, fonteNome: r.fonte_nome,
     conferido: ms(r.conferido_em), publicado: ms(r.publicado_em), status: r.status,
+    mudouEm: mudancas.reduce((mx, c) => Math.max(mx, ms(c.em) || 0), 0) || null,
     changes: mudancas.map(c => ({ campo: c.campo, antes: c.antes, depois: c.depois })),
   };
 }

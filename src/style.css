@@ -415,3 +415,5 @@ body.pagina-painel .painel{max-width:1200px;margin:0 auto}
 .cart-form{gap:12px}
 
 @media (max-width:1350px){ .fila-wrap .ficha{order:-1} }
+.prazo-outro{display:inline-flex;align-items:center;gap:5px;border:1.25px dashed var(--linha);border-radius:99px;padding:3px 10px;font-size:12px;color:var(--tinta-2)}
+.prazo-outro input{width:40px;border:0;background:none;font:inherit;font-weight:600;color:var(--tinta);padding:2px 0;text-align:center;outline:none}

@@ -219,8 +219,9 @@ function simBase(){
   if(!ini && !men) ini = 100;
   return {ini, men, real: !!m};
 }
+const diaBR = t => Math.floor((t - 3*36e5)/864e5);
 function prazoAtual(){ const m=ctxMeta(); return S.app.prazo || (m&&m.metaMeses) || 12; }
-function prazoChips(){ const m=ctxMeta(); const set=new Set([3,6,12,24]); if(m&&m.metaMeses) set.add(m.metaMeses); return [...set].sort((a,b)=>a-b); }
+function prazoChips(){ const m=ctxMeta(); const set=new Set([3,6,12,24]); if(m&&m.metaMeses) set.add(m.metaMeses); if(S.app.prazo) set.add(S.app.prazo); return [...set].sort((a,b)=>a-b); }
 const mesesTxt = m => m===1 ? '1 mês' : m+' meses';
 const rendaMid = () => { const r=RENDAS.find(x=>x.id===S.profile.renda); return r ? r.mid : null; };
 
@@ -487,8 +488,10 @@ function telaRadar(){
   if(S.app.fInst) offers=offers.filter(o=>o.inst===S.app.fInst);
   if(S.app.fFgc) offers=offers.filter(temFGC);
   if(S.app.fCabe && ctxMeta()) offers=offers.filter(o=>avaliar(o).cabe);
-  const novid = offers.filter(o=>o.status).length;
-  if(S.app.filtro==='novidades') offers=offers.filter(o=>o.status);
+  // Novidades: só o que entrou ou mudou hoje (dia de Brasília)
+  const hojeBR=diaBR(Date.now()), ehNovidade=o=>(o.publicado&&diaBR(o.publicado)===hojeBR)||(o.status==='mudou'&&o.mudouEm&&diaBR(o.mudouEm)===hojeBR);
+  const novid = offers.filter(ehNovidade).length;
+  if(S.app.filtro==='novidades') offers=offers.filter(ehNovidade);
   offers.sort((a,b)=> b.publicado-a.publicado);
   if(ordAtual==='minimo') offers.sort((a,b)=> a.min-b.min || b.publicado-a.publicado);
   if(ordAtual==='rendimento'){
@@ -511,7 +514,7 @@ function telaRadar(){
       ? '<div class="bloco"><b style="font-size:13.5px">Simular com</b><div class="campo"><label for="s-ini">Valor pra começar</label>'+moneyInput('s-ini','sim.ini',S.sim.ini,'0')+'</div><div class="campo"><label for="s-men">Valor por mês</label>'+moneyInput('s-men','sim.men',S.sim.men,'0')+'</div><div class="row"><button class="btn btn-pri btn-sm" data-a="sim-ok">Aplicar</button></div></div>'
       : '<div class="exp-sim"><span>Simulando com <b>'+(S.sim.ini?brl0(S.sim.ini)+' pra começar + ':'')+brl0(S.sim.men||0)+' por mês</b>'+(simPessoal()?'':' (exemplo)')+'</span>'+(simPessoal()?'<button class="btn-txt" data-a="sim-edit">Alterar</button>':'<button class="btn-txt" data-a="simular-meus">Simular com meus valores</button>')+'</div>';
   }
-  const chips = '<div class="grp"><span>Comparando tudo em</span><div class="lin">'+prazoChips().map(m=>'<button class="chip sm" aria-pressed="'+(meses===m)+'" data-a="set-prazo" data-v="'+m+'">'+mesesTxt(m)+'</button>').join('')+'</div></div>';
+  const chips = '<div class="grp"><span>Comparando tudo em</span><div class="lin">'+prazoChips().map(m=>'<button class="chip sm" aria-pressed="'+(meses===m)+'" data-a="set-prazo" data-v="'+m+'">'+mesesTxt(m)+'</button>').join('')+'<label class="prazo-outro"><input inputmode="numeric" maxlength="3" data-a-change="prazo-outro" placeholder="outro" aria-label="Outro prazo em meses"><span>meses</span></label></div></div>';
   const insts=[...new Set(S.offers.map(o=>o.inst))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   const nFiltros=(S.app.fInst?1:0)+(S.app.fFgc?1:0)+(S.app.fCabe&&cm?1:0);
   const abas = '<div class="exp-tabs">'+[['tudo','Todas',''],['novidades','Novidades',' <span class="n">('+novid+')</span>']].map(([v,l,n])=>'<button role="tab" aria-selected="'+(f===v)+'" data-a="filtro" data-v="'+v+'">'+l+n+'</button>').join('')+'<button class="btn-filtro" data-a="filtro-abrir" aria-expanded="'+(!!S.app.filtroAberto)+'"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filtrar'+(nFiltros?'<span class="n">'+nFiltros+'</span>':'')+'</button>'+'</div>';
@@ -797,6 +800,7 @@ document.addEventListener('input', e=>{
 });
 document.addEventListener('change', e=>{
   if(e.target.matches('[data-a-change="ordem"]')){ S.app.ordem=e.target.value; render(); return; }
+  if(e.target.matches('[data-a-change="prazo-outro"]')){ const m=parseInt(e.target.value,10); if(m>=1 && m<=120){ S.app.prazo=m; render(); } else if(e.target.value) toast('Escolha entre 1 e 120 meses.'); return; }
   if(e.target.matches('[data-a-change="finst"]')){ S.app.fInst=e.target.value; render(); return; }
   if(e.target.matches('[data-a-change="cart-oferta"]')){ const v=e.target.value, d=S.app.cartDraft; const base={valor:d.valor, aplicadoEm:d.aplicadoEm};
     const o=S.offers.find(x=>x.id===v); S.app.cartDraft=Object.assign(o?draftDeOferta(o):Object.assign(novoDraftCart(), {outro:v==='outro', escolha:v}), base); render(); return; }
