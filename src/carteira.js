@@ -5,6 +5,7 @@
 const DIA = 864e5;
 const dataLocal = s => new Date(s + 'T12:00:00Z');
 const ehUtil = d => { const w = d.getUTCDay(); return w !== 0 && w !== 6; };
+const proxUtil = d => { let x = new Date(d.getTime() + DIA); while (!ehUtil(x)) x = new Date(x.getTime() + DIA); return x; };
 export const aliqIR = dias => dias <= 180 ? 0.225 : dias <= 360 ? 0.20 : dias <= 720 ? 0.175 : 0.15;
 // IOF regressivo (tabela oficial): no 1º dia leva 96% do rendimento, cai até 3% no 29º e zera a partir do 30º dia corrido.
 const TAB_IOF = [96, 93, 90, 86, 83, 80, 76, 73, 70, 66, 63, 60, 56, 53, 50, 46, 43, 40, 36, 33, 30, 26, 23, 20, 16, 13, 10, 6, 3];
@@ -59,6 +60,8 @@ export function estimar(p, ref, hoje) {
   // Vencimento: o dia do vencimento não rende mais. Sem vencimento: conta até ontem.
   for (let d = inicioConta; d < fim; d = new Date(d.getTime() + DIA)) {
     if (!ehUtil(d)) continue;
+    // O rendimento de um dia útil só cai no próximo dia útil: o de sexta aparece na segunda, não no sábado
+    if (proxUtil(d) > fimHoje) continue;
     const noDeposito = !corr && d.getTime() === ini.getTime();
     if (noDeposito && p.inicioDias === 1) continue;
     const peso = noDeposito ? 0.5 : 1;

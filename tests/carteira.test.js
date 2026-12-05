@@ -69,3 +69,11 @@ test('carteira: PicPay só rende a partir do dia útil seguinte ao depósito', (
   assert.equal(estimar(p, ref2, '2026-12-04').rendeu, 0); // real: R$ 0,00 na sexta de manhã
   assert.equal(estimar(p, ref2, '2026-12-07').diasUteis, 1); // segunda: só a sexta inteira
 });
+
+test('carteira: rendimento de sexta só aparece na segunda', () => {
+  const p = { base: 'CDI', pct: 100, valor: 1000, aplicadoEm: '2026-11-30', inicioDias: 1 }; // depósito segunda
+  const sex = estimar(p, ref, '2026-12-04'), sab = estimar(p, ref, '2026-12-05'), dom = estimar(p, ref, '2026-12-06'), seg = estimar(p, ref, '2026-12-07');
+  assert.equal(sex.diasUteis, 3); // ter, qua, qui
+  assert.equal(sab.diasUteis, 3); assert.equal(dom.diasUteis, 3);
+  assert.equal(seg.diasUteis, 4); // + sexta
+});
