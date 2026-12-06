@@ -85,6 +85,7 @@ export async function salvarAlerta(a) {
   ok(await supa.from('alertas').upsert({ id: a.id, usuario_id: id, nome: a.nome, aporte_max: a.aporteMax, prazo_max: a.prazoMax || 'any',
     tipos: a.tipos || [], novidades: !!a.novo, mudancas: !!a.mudanca, ativo: a.ativo !== false }));
 }
+export async function excluirMeta(metaId) { ok(await supa.from('metas').delete().eq('id', metaId)); }
 export async function excluirAlerta(alertaId) { ok(await supa.from('alertas').delete().eq('id', alertaId)); }
 export async function seguir(ofertaId, sim) {
   const id = await uid(); if (!id) return;

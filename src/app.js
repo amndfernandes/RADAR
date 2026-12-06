@@ -213,6 +213,8 @@ function situacao(o, meses){
   }
   return {ok:true, pj, inicio:pj.inicio};
 }
+// Liquidez diária de verdade: sem carência/vencimento e cai em até 1 dia útil. Tesouro só Selic/Reserva (os outros podem perder valor se vender antes)
+const tiraQuandoQuiser = o => !o.lockMeses && carencia(o)===0 && o.creditoDias!=null && o.creditoDias<=1 && (o.tipo!=='tesouro' || /selic|reserva/i.test(o.nome));
 function ctxMeta(){ return S.app.contexto ? S.metas.find(m=>m.id===S.app.contexto) || null : null; }
 // Valor guardado da meta: o que a pessoa anotou na meta + aplicações da carteira ligadas a ela (com rendimento)
 function carteiraDaMeta(m){ if(!S.carteira||!S.carteira.some(a=>a.metaId===m.id)) return 0; let t=0; calcCarteira().gs.forEach(g=>g.itens.forEach(({a,e})=>{ if(a.metaId===m.id) t+=e.saldo; })); return t; }
@@ -500,6 +502,8 @@ function telaRadar(){
   const ordAtual = ['rendimento','minimo'].includes(S.app.ordem) ? S.app.ordem : 'recentes';
   if(S.app.fInst) offers=offers.filter(o=>o.inst===S.app.fInst);
   if(S.app.fFgc) offers=offers.filter(temFGC);
+  if(S.app.fTipo) offers=offers.filter(o=>o.tipo===S.app.fTipo);
+  if(S.app.fLivre) offers=offers.filter(tiraQuandoQuiser);
   if(S.app.fCabe && ctxMeta()) offers=offers.filter(o=>avaliar(o).cabe);
   // Novidades: só o que entrou ou mudou hoje (dia de Brasília)
   const hojeBR=diaBR(Date.now()), ehNovidade=o=>(o.publicado&&diaBR(o.publicado)===hojeBR)||(o.status==='mudou'&&o.mudouEm&&diaBR(o.mudouEm)===hojeBR);
@@ -529,11 +533,13 @@ function telaRadar(){
   }
   const chips = '<div class="grp"><span>Comparando tudo em</span><div class="lin">'+prazoChips().map(m=>'<button class="chip sm" aria-pressed="'+(meses===m)+'" data-a="set-prazo" data-v="'+m+'">'+mesesTxt(m)+'</button>').join('')+'<label class="prazo-outro"><input inputmode="numeric" maxlength="3" data-a-change="prazo-outro" placeholder="outro" aria-label="Outro prazo em meses"><span>meses</span></label></div></div>';
   const insts=[...new Set(S.offers.map(o=>o.inst))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-  const nFiltros=(S.app.fInst?1:0)+(S.app.fFgc?1:0)+(S.app.fCabe&&cm?1:0);
+  const nFiltros=(S.app.fInst?1:0)+(S.app.fFgc?1:0)+(S.app.fTipo?1:0)+(S.app.fLivre?1:0)+(S.app.fCabe&&cm?1:0);
   const abas = '<div class="exp-tabs">'+[['tudo','Todas',''],['novidades','Novidades',' <span class="n">('+novid+')</span>']].map(([v,l,n])=>'<button role="tab" aria-selected="'+(f===v)+'" data-a="filtro" data-v="'+v+'">'+l+n+'</button>').join('')+'<button class="btn-filtro" data-a="filtro-abrir" aria-expanded="'+(!!S.app.filtroAberto)+'"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filtrar'+(nFiltros?'<span class="n">'+nFiltros+'</span>':'')+'</button>'+'</div>';
   const barra = '<div class="exp-bar"><label for="e-ordem">Ordenar por <select class="sel" id="e-ordem" data-a-change="ordem">'+[['recentes','Mais recentes'],['rendimento','Maior rendimento'],['minimo','Menor valor pra começar']].map(([v,l])=>'<option value="'+v+'"'+(ordAtual===v?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
     '</div>';
-  const caixaFiltro = !S.app.filtroAberto ? '' : '<div class="filtro-box"><div class="campo"><label for="e-inst">Instituição</label><select class="sel" id="e-inst" data-a-change="finst"><option value="">Todas as instituições</option>'+insts.map(n=>'<option'+(S.app.fInst===n?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select></div>'+
+  const caixaFiltro = !S.app.filtroAberto ? '' : '<div class="filtro-box"><div class="campo"><label for="e-tipo">Tipo</label><select class="sel" id="e-tipo" data-a-change="ftipo"><option value="">Todos os tipos</option>'+TIPOS.map(([v,l])=>'<option value="'+v+'"'+(S.app.fTipo===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
+    '<button class="sw-row" role="switch" aria-checked="'+(!!S.app.fLivre)+'" data-a="f-livre"><span>Só o que dá pra tirar quando quiser<small>Sem carência nem vencimento, e o dinheiro cai em até 1 dia útil.</small></span><span class="sw" aria-hidden="true"></span></button>'+
+    '<div class="campo"><label for="e-inst">Instituição</label><select class="sel" id="e-inst" data-a-change="finst"><option value="">Todas as instituições</option>'+insts.map(n=>'<option'+(S.app.fInst===n?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select></div>'+
     '<button class="sw-row" role="switch" aria-checked="'+(!!S.app.fFgc)+'" data-a="f-fgc"><span>Só ofertas com cobertura do FGC<small>Mostra apenas as que têm cobertura do FGC confirmada.</small></span><span class="sw" aria-hidden="true"></span></button>'+
     (cm?'<button class="sw-row" role="switch" aria-checked="'+(!!S.app.fCabe)+'" data-a="f-cabe"><span>Só o que cabe no bolso<small>De acordo com a sua meta “'+esc(cm.nome)+'”.</small></span><span class="sw" aria-hidden="true"></span></button>':'')+
     '<div class="row" style="justify-content:space-between">'+(nFiltros?'<button class="btn-txt" style="font-size:12.5px" data-a="f-limpar">Limpar filtros</button>':'<span></span>')+'<button class="btn btn-claro btn-sm" data-a="filtro-abrir">Ver '+offers.length+' oferta'+(offers.length===1?'':'s')+'</button></div></div>';
@@ -604,7 +610,10 @@ function cardMeta(m){
     (editando
       ? '<div class="confirma"><label for="u-'+m.id+'"><b>Quanto você já separou pra essa meta, no total'+(daCart?', fora o que está na carteira':'')+'?</b></label>'+moneyInput('u-'+m.id,'',m.guardado||0,'0').replace(' data-bind=""','')+'<p class="nota">Informe o total, não só o que entrou agora. O Radar não acessa sua conta: você atualiza quando quiser.</p>'+(S.app.erro?'<p class="erro-msg">'+esc(S.app.erro)+'</p>':'')+'<div class="row"><button class="btn btn-pri btn-sm" data-a="meta-salvar-guardado" data-id="'+m.id+'">Salvar</button><button class="btn btn-claro btn-sm" data-a="meta-cancelar">Cancelar</button></div></div>'
       : '<button class="btn btn-pri btn-sm" data-a="meta-atualizar" data-id="'+m.id+'">Atualizar valor guardado</button>')+
-    '<div class="row"><button class="btn btn-claro btn-sm" data-a="ctx-meta" data-id="'+m.id+'">Ver opções</button><button class="btn btn-claro btn-sm" data-a="meta-editar" data-id="'+m.id+'">Editar meta</button></div></div>';
+    '<div class="row"><button class="btn btn-claro btn-sm" data-a="ctx-meta" data-id="'+m.id+'">Ver opções</button><button class="btn btn-claro btn-sm" data-a="meta-editar" data-id="'+m.id+'">Editar meta</button></div>'+
+    (S.app.excluindoMeta===m.id
+      ? '<div class="confirma"><b>Excluir a meta “'+esc(m.nome)+'”?</b><p class="nota">'+(daCart?'O dinheiro anotado na carteira continua lá, só deixa de contar pra essa meta.':'Não dá pra desfazer.')+'</p><div class="row"><button class="btn btn-sm btn-perigo" data-a="meta-excluir-ok" data-id="'+m.id+'">Excluir</button><button class="btn-txt" data-a="meta-excluir-nao">Cancelar</button></div></div>'
+      : '<button class="btn-txt" style="align-self:flex-start;color:#B4421C;font-size:13px" data-a="meta-excluir" data-id="'+m.id+'">Excluir meta</button>')+'</div>';
 }
 // ---------- Minha carteira ----------
 const hojeISO = () => new Date(Date.now()-3*36e5).toISOString().slice(0,10);
@@ -818,6 +827,7 @@ document.addEventListener('change', e=>{
   if(e.target.matches('[data-a-change="ordem"]')){ S.app.ordem=e.target.value; render(); return; }
   if(e.target.matches('[data-a-change="prazo-outro"]')){ const m=parseInt(e.target.value,10); if(m>=1 && m<=120){ S.app.prazo=m; render(); } else if(e.target.value) toast('Escolha entre 1 e 120 meses.'); return; }
   if(e.target.matches('[data-a-change="finst"]')){ S.app.fInst=e.target.value; render(); return; }
+  if(e.target.matches('[data-a-change="ftipo"]')){ S.app.fTipo=e.target.value; render(); return; }
   if(e.target.matches('[data-a-change="cart-oferta"]')){ const v=e.target.value, d=S.app.cartDraft; const base={valor:d.valor, aplicadoEm:d.aplicadoEm};
     const o=S.offers.find(x=>x.id===v); S.app.cartDraft=Object.assign(o?draftDeOferta(o):Object.assign(novoDraftCart(), {outro:v==='outro', escolha:v}), base); render(); return; }
 });
@@ -962,14 +972,18 @@ document.addEventListener('click', e=>{
     case 'alerta-cancel': S.app.draft=null; S.app.screen='main'; if(S.app.tab!=='alertas') S.app.tab='radar'; break;
     case 'alerta-editar': S.app.draft=clone(S.alerts.find(x=>x.id===id)); S.app.screen='alerta'; break;
     case 'alerta-pausar': { const al=S.alerts.find(x=>x.id===id); al.ativo=!al.ativo; db.salvarAlerta(al); if(S.app.draft && S.app.draft.id===id){ S.app.draft=null; S.app.screen='main'; S.app.tab='alertas'; } toast(al.ativo?'Alerta retomado.':'Alerta pausado. Não te aviso até você retomar.'); break; }
+    case 'meta-excluir': S.app.excluindoMeta=id; break;
+    case 'meta-excluir-nao': S.app.excluindoMeta=null; break;
+    case 'meta-excluir-ok': { S.metas=S.metas.filter(x=>x.id!==id); S.carteira.forEach(a=>{ if(a.metaId===id) a.metaId=null; }); if(S.app.contexto===id) S.app.contexto=null; S.app.excluindoMeta=null; db.excluirMeta(id); toast('Meta excluída.'); break; }
     case 'alerta-excluir': S.alerts=S.alerts.filter(x=>x.id!==id); db.excluirAlerta(id); S.app.draft=null; S.app.screen='main'; S.app.tab='alertas'; toast('Alerta excluído.'); break;
     case 'tab': S.app.tab=v; S.app.screen='main'; break;
     case 'filtro': S.app.filtro=v; break;
     case 'ordem': S.app.ordem=v; break;
     case 'filtro-abrir': S.app.filtroAberto=!S.app.filtroAberto; break;
     case 'f-fgc': S.app.fFgc=!S.app.fFgc; break;
+    case 'f-livre': S.app.fLivre=!S.app.fLivre; break;
     case 'f-cabe': S.app.fCabe=!S.app.fCabe; break;
-    case 'f-limpar': S.app.fInst=''; S.app.fFgc=false; S.app.fCabe=false; break;
+    case 'f-limpar': S.app.fInst=''; S.app.fFgc=false; S.app.fCabe=false; S.app.fTipo=''; S.app.fLivre=false; break;
     case 'set-prazo': S.app.prazo=parseInt(v,10); break;
     case 'abrir-oferta': abrirOferta(id); break;
     case 'oferta-voltar': { const vp=S.app.voltarPara||{screen:'main',tab:'radar'}; S.app.screen=vp.screen; S.app.tab=vp.tab; break; }

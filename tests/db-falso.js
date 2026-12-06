@@ -25,6 +25,7 @@ const log = (...a) => (globalThis.__gravacoes ||= []).push(a);
 export const salvarPerfil = async c => log('perfil', c);
 export const salvarMeta = async m => log('meta', m.id, m.nome);
 export const salvarAlerta = async a => log('alerta', a.id, a.prazoMax);
+export const excluirMeta = async id => log('excluir-meta', id);
 export const excluirAlerta = async id => log('excluir', id);
 export const seguir = async (id, s) => log('seguir', id, s);
 export const marcarLido = async id => log('lido', id);
