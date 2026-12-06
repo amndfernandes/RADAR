@@ -1,6 +1,7 @@
 // Painel de curadoria: só quem tem perfis.curador = true consegue gravar (garantido pelas regras do banco).
 import { supa } from './supa.js';
 import { diasDoTexto } from './db-mapa.js';
+import { corDoBanco } from './cores.js';
 import './style.css';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -22,7 +23,7 @@ const CAMPOS = [
   ['pct_depois', 'Promoção: % depois que acaba', 'num'],
   ['limite_valor', 'Teto do rendimento: o % vale até quantos reais (ex.: 5000; vazio = sem teto)', 'num'],
   ['pct_acima', 'O que passar do teto rende quanto (% do CDI; vazio = 100)', 'num'],
-  ['rende_depois', 'Depois do vencimento: quanto rende o saldo da conta (% do CDI; vazio = 100)', 'num'],
+  ['rende_depois', 'Depois do vencimento: quanto rende o saldo da conta (% do CDI; 0 = não rende; vazio = 100)', 'num'],
   ['isento_ir', 'Isento de IR (LCI/LCA)', 'bool'],
   ['carencia_dias', 'Prazo ou carência: dias (ex.: 90) ou meses (ex.: 6 meses)', 'int'],
   ['so_no_vencimento', 'Resgate só no vencimento', 'bool'],
@@ -102,7 +103,8 @@ function linhaAchado(a) {
     '<div class="meta">' + (a.motivo ? '<span style="font-family:inherit">' + esc(a.motivo) + '</span>' : '') + '<span>' + fData(a.decidido_em || a.encontrado_em) + '</span></div></button>';
 }
 function campoFicha(c, d) {
-  const v = c[0] === 'carencia_dias' && d.prazo_meses ? d.prazo_meses + ' meses' : d[c[0]];
+  let v = c[0] === 'carencia_dias' && d.prazo_meses ? d.prazo_meses + ' meses' : d[c[0]];
+  if (c[0] === 'cor' && !v) v = corDoBanco(d.instituicao); // cor parecida com a do banco, sem precisar preencher
   return '<div class="campo-w" data-k="' + c[0] + '">' + campoHtml(c, v) + '</div>';
 }
 // Esconde os campos que não se aplicam ao tipo/indexador escolhido (sem perder o que já está escrito)
