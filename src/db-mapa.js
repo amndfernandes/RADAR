@@ -44,6 +44,7 @@ export function ofertaParaTela(r, mudancas = []) {
     creditoDias: r.credito_dias ?? diasDoTexto(r.credito_texto),
     pedir: lock ? (venc ? 'Só no vencimento (' + dataBR(r.vencimento) + ')' : 'Só no vencimento, ' + (r.prazo_meses ? mesesTxt(r.prazo_meses) : prazoTxt(prazoDias)) + ' depois de aplicar') : (r.pedir_texto || ''),
     creditoTexto: r.credito_texto || '',
+    ondeComprar: (r.onde_comprar || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const [banco, ...obs] = l.split(/\s+[—–-]\s+/); return { banco: banco.trim(), obs: obs.join(' — ').trim() }; }),
     protecao: r.protecao || '', condicoes: r.condicoes || '', validade: r.validade || '',
     fonte: r.fonte_url, fonteNome: r.fonte_nome,
     conferido: ms(r.conferido_em), publicado: ms(r.publicado_em), status: r.status,

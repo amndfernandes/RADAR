@@ -34,6 +34,7 @@ const CAMPOS = [
   ['protecao', 'Proteção', 'text', 'Ex.: FGC: até R$ 250 mil por CPF e instituição'],
   ['condicoes', 'Condições da taxa', 'text'],
   ['validade', 'Validade da oferta', 'text'],
+  ['onde_comprar', 'Onde comprar (um banco por linha: Banco — observação)', 'area', 'Ex.: Banco do Brasil — por enquanto, só no app do BB'],
   ['fonte_url', 'Link da fonte oficial', 'text'],
   ['fonte_nome', 'Nome da fonte (ex.: Página oficial do produto)', 'text'],
 ];
@@ -46,9 +47,10 @@ const MOSTRA = {
   so_no_vencimento: d => d.tipo !== 'caixinha',
   vencimento: d => d.tipo !== 'caixinha',
   carencia_dias: d => d.tipo !== 'caixinha',
+  onde_comprar: d => d.tipo === 'tesouro',
 };
 const OBRIG = ['instituicao', 'nome', 'tipo', 'minimo', 'indexador', 'pct', 'fonte_url'];
-const COMPARAR = { minimo: 'Aporte mínimo', pct: '% do indexador', taxa_fixa: 'Taxa fixa', pct_depois: '% depois da promoção', promo_meses: 'Meses de promoção', limite_valor: 'Teto do rendimento', pct_acima: '% acima do teto', carencia_dias: 'Carência (dias)', credito_dias: 'Prazo de crédito', vencimento: 'Vencimento', isento_ir: 'Isenção de IR', so_no_vencimento: 'Só no vencimento' };
+const COMPARAR = { minimo: 'Aporte mínimo', pct: '% do indexador', taxa_fixa: 'Taxa fixa', pct_depois: '% depois da promoção', promo_meses: 'Meses de promoção', limite_valor: 'Teto do rendimento', pct_acima: '% acima do teto', carencia_dias: 'Carência (dias)', credito_dias: 'Prazo de crédito', vencimento: 'Vencimento', isento_ir: 'Isenção de IR', so_no_vencimento: 'Só no vencimento', onde_comprar: 'Onde comprar' };
 
 const S = { usuario: null, curador: false, aba: 'revisar', ofertas: [], achados: [], edit: null, erro: null, ocupado: false };
 
@@ -124,6 +126,7 @@ function campoHtml([k, rot, tipo, extra], v) {
   if (tipo === 'select') return '<div class="campo"><label for="' + id + '">' + rot + '</label><select class="sel" id="' + id + '">' + extra.map(([ov, ol]) => '<option value="' + ov + '"' + (v === ov ? ' selected' : '') + '>' + ol + '</option>').join('') + '</select></div>';
   const t = tipo === 'date' ? 'date' : 'text', im = tipo === 'num' || tipo === 'int' ? ' inputmode="decimal"' : '';
   const val = v == null ? '' : (tipo === 'num' ? String(v).replace('.', ',') : v);
+  if (tipo === 'area') return '<div class="campo" style="grid-column:1/-1"><label for="' + id + '">' + rot + '</label><textarea id="' + id + '" rows="4" placeholder="' + esc(extra || '') + '">' + esc(v || '') + '</textarea></div>';
   if (tipo === 'date') return '<div class="campo"><label for="' + id + '">' + rot + '</label><input class="txt" id="' + id + '" type="date" value="' + esc(v || '') + '"><button type="button" class="btn-txt" style="align-self:flex-start;font-size:13px" data-a="limpar-data" data-k="' + k + '">Apagar data</button></div>';
   return '<div class="campo"><label for="' + id + '">' + rot + (OBRIG.includes(k) ? ' *' : '') + '</label><input class="txt" id="' + id + '" type="' + t + '"' + im + ' value="' + esc(val) + '"' + (extra && typeof extra === 'string' ? ' placeholder="' + esc(extra) + '"' : '') + '></div>';
 }
@@ -148,6 +151,7 @@ function pedidoGPT(d, falta) {
     if (tipo === 'select') { const o = extra.find(([ov]) => ov === x); return o ? o[1] : x; }
     if (tipo === 'date') return String(x).split('-').reverse().join('/');
     if (tipo === 'num') return String(x).replace('.', ',');
+    if (tipo === 'area') return String(x).trim().replace(/\s*\n+\s*/g, '; ');
     return String(x);
   };
   const jeito = c => c[2] === 'bool' ? 'Sim ou Não' : c[2] === 'select' ? 'uma destas opções: ' + c[3].map(o => '"' + o[1] + '"').join(' ou ') : c[2] === 'date' ? 'data DD/MM/AAAA' : c[2] === 'num' || c[2] === 'int' ? 'só o número' : 'texto curto';

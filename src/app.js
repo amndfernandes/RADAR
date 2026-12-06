@@ -470,13 +470,20 @@ function telaAlertaEdit(){
     '</div></div>';
 }
 
+// Tesouro: o título é o mesmo em qualquer banco; mostra onde dá pra comprar
+const ondeCurto = o => { const l=o.ondeComprar||[]; return !l.length ? '' : l.length===1 ? 'só no '+l[0].banco : 'em '+l.length+' bancos'; };
+const blocoOndeComprar = o => { const l=o.ondeComprar||[]; if(!l.length) return '';
+  const isento = /reserva|selic/i.test(o.nome);
+  return '<div class="bloco"><h3>Onde comprar</h3><ul class="onde">'+l.map(x=>{ const c=corDoBanco(x.banco)||'#6b7c72';
+    return '<li><span class="onde-cor" style="background:'+c+'"></span><span><b>'+esc(x.banco)+'</b>'+(x.obs?'<br><small>'+esc(x.obs)+'</small>':'')+'</span></li>'; }).join('')+'</ul>'+
+    '<p class="nota">O título e o rendimento são os mesmos em qualquer banco, e o dinheiro fica no seu CPF, registrado na B3. A B3 cobra 0,20% ao ano'+(isento?' só sobre o que passar de R$ 10 mil.':'.')+'</p></div>'; };
 function cardOferta(o){
   const sim=simBase(), meses=prazoAtual(), st=situacao(o,meses), av=avaliar(o);
   const destaque = S.app.destaque===o.id;
   let mud='';
   if(o.status==='mudou' && o.changes && o.changes.length) mud='<p class="mudanca">'+o.changes.map(c=>esc(c.campo)+': '+esc(c.antes)+' → <b>'+esc(c.depois)+'</b>').join('<br>')+'</p>';
   return '<button class="oferta'+(destaque?' destaque':'')+'" data-a="abrir-oferta" data-id="'+o.id+'">'+
-    '<div class="of-top">'+logo(o.inst, o.cor)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+'</small><b>'+esc(o.nome)+'</b></div>'+
+    '<div class="of-top">'+logo(o.inst, o.cor)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+(ondeCurto(o)?' · '+esc(ondeCurto(o)):'')+'</small><b>'+esc(o.nome)+'</b></div>'+
     (o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
     (st.ok ? '<div class="rend2"><span>Rendimento líquido estimado em '+mesesTxt(meses)+'</span><b>+'+brl(st.pj.rend)+'</b></div>'+
       '<div class="saldo-linha"><span>Saldo líquido estimado ao fim de&nbsp;'+mesesTxt(meses).replace(' ','&nbsp;')+'</span>'+(simPessoal()?'<b>'+brl(st.pj.final)+'</b>':'<span class="link-sim" data-a="simular-meus" role="button" tabindex="0">Simular com meus valores</span>')+'</div>'+
@@ -543,7 +550,7 @@ function telaOferta(){
   const taxa = taxaTxt(o)+(o.promoMeses?' por '+o.promoMeses+' meses, depois '+o.pctDepois+'% '+baseTxt(o):'')+(o.isentoIR?' · isento de IR':'');
   return '<div class="det-head"><div class="row" style="justify-content:flex-end;min-height:24px">'+
     (o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
-    '<div class="of-top">'+logo(o.inst, o.cor)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+'</small><h1>'+esc(o.nome)+'</h1></div></div>'+
+    '<div class="of-top">'+logo(o.inst, o.cor)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+(ondeCurto(o)?' · '+esc(ondeCurto(o)):'')+'</small><h1>'+esc(o.nome)+'</h1></div></div>'+
     '<div class="estim">'+(st.ok ? '<div class="est-linha"><p>Rendimento líquido estimado em '+mesesTxt(meses)+'</p><b>+'+brl(pj.rend)+'</b></div>'+
     '<div class="est-linha"><p>Saldo líquido estimado ao fim de '+mesesTxt(meses)+'</p><b class="saldo">'+brl(pj.final)+'</b></div>'+
     '<p class="est-nota">A simulação considera '+(sim.ini?brl0(sim.ini)+' de aplicação inicial e '+brl0(sim.men)+' por mês':brl0(sim.men)+' por mês, sem aplicação inicial')+'. '+(o.isentoIR?'Isento de IR.':'Já descontado o IR.')+'</p>'+
@@ -555,6 +562,7 @@ function telaOferta(){
       (ctxMeta()?'':'<button class="btn btn-pri btn-sm" data-a="ob-start">Encontrar opções para uma meta</button>')+'</div>'+
     (o.status==='mudou'&&o.changes&&o.changes.length?'<div class="bloco"><h3>O que mudou</h3><table class="antes"><thead><tr><th>Item</th><th>Antes</th><th>Agora</th></tr></thead><tbody>'+o.changes.map(c=>'<tr><td>'+esc(c.campo)+'</td><td class="a">'+esc(c.antes)+'</td><td class="d">'+esc(c.depois)+'</td></tr>').join('')+'</tbody></table></div>':'')+
     '<div class="bloco"><h3>Condições de resgate</h3><div class="resgate"><div><small>Quando posso solicitar?</small><b>'+esc(quandoSolicitar(o))+'</b></div><div><small>Quando recebo?</small><b>'+esc(quandoRecebo(o))+'</b></div></div></div>'+
+    blocoOndeComprar(o)+
     '<div class="bloco"><h3>Detalhes</h3><dl class="lista">'+
       '<div><dt>Instituição</dt><dd>'+esc(o.inst)+'</dd></div>'+
       '<div><dt>Aporte mínimo</dt><dd>'+brl(o.min)+(o.tipo==='tesouro'&&o.minimoData?'<span class="min-nota">1% do título no dia '+o.minimoData.split("-").reverse().slice(0,2).join("/")+'. Muda todo dia: confira no <a href="https://www.tesourodireto.com.br/titulos/precos-e-taxas.htm" target="_blank" rel="noopener">site do Tesouro</a>.</span>':'')+'</dd></div>'+
