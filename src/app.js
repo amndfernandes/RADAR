@@ -679,6 +679,9 @@ function taxaDaAplicacao(a){
   return a;
 }
 const taxaAplTxt = a => a.base==='Pre' ? fNum(a.taxaFixa)+'% ao ano' : a.base==='IPCA' ? 'IPCA + '+fNum(a.taxaFixa)+'%' : a.base==='Selic' ? 'Selic'+(a.taxaFixa?' + '+fNum(a.taxaFixa)+'%':'') : fNum(a.pct)+'% do CDI';
+// Bancos cujo app mostra o saldo do cofrinho já líquido (sem IOF e IR). Aí a carteira mostra igual, pra bater com o app.
+const BANCOS_LIQUIDO = ['mercado pago'];
+const mostraLiquido = a => BANCOS_LIQUIDO.includes(String(a.inst||'').trim().toLowerCase()) && (a.tipo==='caixinha' || !a.tipo);
 function calcCarteira(){
   const ref={cdi:CDI, selic:SELIC||CDI, ipca:IPCA||0}, hoje=hojeISO(), usado={}, grupos=new Map();
   S.carteira.slice().sort((a,b)=>a.aplicadoEm<b.aplicadoEm?-1:a.aplicadoEm>b.aplicadoEm?1:0).forEach(a=>{
@@ -688,7 +691,11 @@ function calcCarteira(){
     const e=estimar(p, ref, hoje);
     const of=a.ofertaId && S.offers.find(x=>x.id===a.ofertaId);
     if(!grupos.has(k)) grupos.set(k, {k, inst:a.inst, nome:a.nome, cor:a.cor, p:taxaDaAplicacao(a), pctCheio:of?of.pct:null, condicoes:of?String(of.condicoes||'').split(/\.\s/)[0]:'', itens:[], valor:0, saldo:0, rendeu:0, porDia:0, liquido:0, iof:0, acima:0, corrigidoEm:null});
-    const g=grupos.get(k); g.itens.push({a, e}); g.valor+=a.valor; g.saldo+=e.saldo; g.rendeu+=e.rendeu; g.porDia+=e.porDia; g.liquido+=e.liquido; g.iof+=e.iof; g.acima+=e.acimaDoLimite; if(a.corrigidoEm && (!g.corrigidoEm || a.corrigidoEm>g.corrigidoEm)) g.corrigidoEm=a.corrigidoEm;
+    if(mostraLiquido(a)){
+      // Se a pessoa corrigiu o saldo com o valor do app (já líquido), o imposto só vale sobre o que rendeu depois da correção
+      const imp=(e.iof+e.ir)*(a.saldoCorrigido!=null && e.rendeu>0 ? Math.max(0, e.saldo-a.saldoCorrigido)/e.rendeu : 1);
+      const f=e.rendeu>0?(e.rendeu-imp)/e.rendeu:1; e.extrato=(e.extrato||[]).map(x=>({data:x.data, v:x.v*f})); e.saldo-=imp; e.rendeu-=imp; e.liq=true; }
+    const g=grupos.get(k); g.liq=!!e.liq; g.itens.push({a, e}); g.valor+=a.valor; g.saldo+=e.saldo; g.rendeu+=e.rendeu; g.porDia+=e.porDia; g.liquido+=e.liquido; g.iof+=e.iof; g.acima+=e.acimaDoLimite; if(a.corrigidoEm && (!g.corrigidoEm || a.corrigidoEm>g.corrigidoEm)) g.corrigidoEm=a.corrigidoEm;
   });
   const gs=[...grupos.values()].sort((x,y)=>y.saldo-x.saldo);
   const tot=gs.reduce((t,g)=>({valor:t.valor+g.valor, saldo:t.saldo+g.saldo, rendeu:t.rendeu+g.rendeu, porDia:t.porDia+g.porDia, liquido:t.liquido+g.liquido, iof:t.iof+g.iof}), {valor:0,saldo:0,rendeu:0,porDia:0,liquido:0,iof:0});
@@ -704,14 +711,14 @@ function extratoGrupo(g){
   const dl=iso=>sem[new Date(iso+'T12:00:00Z').getUTCDay()]+', '+iso.slice(8,10)+'/'+iso.slice(5,7);
   return '<div class="extrato"><div class="row" style="justify-content:space-between"><b style="font-size:14px">Extrato estimado</b><button class="btn-txt" data-a="cart-extrato" data-id="">Fechar</button></div>'+
     linhas.slice(0,120).map(l=>'<div class="ext-linha'+(l.tipo==='d'?' dep':'')+'"><span>'+dl(l.data)+(l.tipo==='d'?' · você colocou':'')+'</span><b>'+(l.tipo==='d'?brl(l.v):'+'+brl(l.v))+'</b></div>').join('')+
-    '<p class="nota">Valores brutos, antes de IOF e IR. Sábado, domingo e feriado não rendem'+(g.p.rendeFds?', exceto aqui, que rende todo dia':'')+'.</p></div>';
+    '<p class="nota">'+(g.liq?'Valores líquidos, já sem IOF e IR, como o app do banco mostra.':'Valores brutos, antes de IOF e IR.')+' Sábado, domingo e feriado não rendem'+(g.p.rendeFds?', exceto aqui, que rende todo dia':'')+'.</p></div>';
 }
 function cardGrupoCart(g){
   const p=g.p, venceu=g.itens.every(x=>x.e.venceu);
   const varias=g.itens.length>1;
   return '<div class="alerta-card cart-item">'+
     '<div class="of-top">'+logo(g.inst, g.cor)+'<div class="nm"><small>'+esc(g.inst)+' · '+esc(taxaAplTxt(p))+(p.limite?' até '+brl0(p.limite):'')+'</small><b>'+esc(g.nome)+'</b></div></div>'+
-    '<div class="cart-nums" style="grid-template-columns:repeat(2,1fr)"><div><small>Saldo</small><b>'+brl(g.saldo)+'</b></div><div><small>Rendeu</small><b class="'+(g.rendeu<0?'':'pos')+'">'+sinal(g.rendeu)+'</b></div></div>'+
+    '<div class="cart-nums" style="grid-template-columns:repeat(2,1fr)"><div><small>Saldo'+(g.liq?' líquido':'')+'</small><b>'+brl(g.saldo)+'</b></div><div><small>Rendeu'+(g.liq?' líquido':'')+'</small><b class="'+(g.rendeu<0?'':'pos')+'">'+sinal(g.rendeu)+'</b></div></div>'+
     (g.corrigidoEm?'<p class="nota">Saldo corrigido por você em '+dBR(g.corrigidoEm)+'. Daqui pra frente o Radar soma o rendimento a partir dele.</p>':'')+
     (p.semCondicao?'<p class="cart-dica">Contei '+fNum(p.pct)+'% do CDI, que é o que essa conta paga sem condição. Pros '+fNum(g.pctCheio)+'% é preciso: '+esc(g.condicoes)+'. Se você cumpre, toque em Editar e marque "Sim".</p>':'')+
     (venceu?'<p class="nota">Venceu: o dinheiro já deve ter voltado pra sua conta no banco. Se for o caso, tire daqui e anote onde ele foi parar.</p>':'')+
