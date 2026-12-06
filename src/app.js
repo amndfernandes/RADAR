@@ -475,7 +475,7 @@ function cardOferta(o){
   if(o.status==='mudou' && o.changes && o.changes.length) mud='<p class="mudanca">'+o.changes.map(c=>esc(c.campo)+': '+esc(c.antes)+' → <b>'+esc(c.depois)+'</b>').join('<br>')+'</p>';
   return '<button class="oferta'+(destaque?' destaque':'')+'" data-a="abrir-oferta" data-id="'+o.id+'">'+
     '<div class="of-top">'+logo(o.inst, o.cor)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+'</small><b>'+esc(o.nome)+'</b></div>'+
-    (o.status==='novo'?'<span class="tag tag-novo">Novo</span>':o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
+    (o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
     (st.ok ? '<div class="rend2"><span>Rendimento líquido estimado em '+mesesTxt(meses)+'</span><b>+'+brl(st.pj.rend)+'</b></div>'+
       '<div class="saldo-linha"><span>Saldo líquido estimado ao fim de&nbsp;'+mesesTxt(meses).replace(' ','&nbsp;')+'</span>'+(simPessoal()?'<b>'+brl(st.pj.final)+'</b>':'<span class="link-sim" data-a="simular-meus" role="button" tabindex="0">Simular com meus valores</span>')+'</div>'+
       (depoisVencTxt(o,meses)?'<p class="nota" style="margin-top:-6px">Vence em '+(vencData(o)||mesesTxt(o.lockMeses))+'. Depois disso, a conta considera '+(o.rendeDepois||100).toLocaleString('pt-BR')+'% do CDI.</p>':'')+(st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
@@ -540,7 +540,7 @@ function telaOferta(){
   const sim=simBase(), meses=prazoAtual(), st=situacao(o,meses), pj=st.pj, av=avaliar(o), seg=S.follows.includes(o.id);
   const taxa = taxaTxt(o)+(o.promoMeses?' por '+o.promoMeses+' meses, depois '+o.pctDepois+'% '+baseTxt(o):'')+(o.isentoIR?' · isento de IR':'');
   return '<div class="det-head"><div class="row" style="justify-content:flex-end;min-height:24px">'+
-    (o.status==='novo'?'<span class="tag tag-novo">Novo no Radar</span>':o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
+    (o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
     '<div class="of-top">'+logo(o.inst, o.cor)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+'</small><h1>'+esc(o.nome)+'</h1></div></div>'+
     '<div class="estim">'+(st.ok ? '<div class="est-linha"><p>Rendimento líquido estimado em '+mesesTxt(meses)+'</p><b>+'+brl(pj.rend)+'</b></div>'+
     '<div class="est-linha"><p>Saldo líquido estimado ao fim de '+mesesTxt(meses)+'</p><b class="saldo">'+brl(pj.final)+'</b></div>'+

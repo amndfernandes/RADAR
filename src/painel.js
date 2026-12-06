@@ -16,7 +16,7 @@ const CAMPOS = [
   ['tipo_label', 'Como aparece no app (ex.: Cofrinho, LCA)', 'text'],
   ['minimo', 'Aporte mínimo (R$)', 'num'],
   ['indexador', 'Indexador', 'select', [['CDI', '% do CDI'], ['Selic', 'Selic (+ taxa contratada, se tiver)'], ['Pre', 'Prefixado (taxa fixa ao ano)'], ['IPCA', 'IPCA + taxa de juros contratada (ex.: IPCA + 7,78%)']]],
-  ['pct', '% do indexador (ex.: 102)', 'num'],
+  ['pct', '% do CDI (ex.: 102)', 'num'],
   ['taxa_fixa', 'Taxa contratada % a.a. (o número do prefixado, ou o que vem depois do + no IPCA+ e Selic+)', 'num'],
   ['promo_meses', 'Promoção: por quantos meses vale o % acima', 'int'],
   ['pct_depois', 'Promoção: % depois que acaba', 'num'],
@@ -24,9 +24,9 @@ const CAMPOS = [
   ['pct_acima', 'O que passar do teto rende quanto (% do CDI; vazio = 100)', 'num'],
   ['rende_depois', 'Depois do vencimento: quanto rende o saldo da conta (% do CDI; vazio = 100)', 'num'],
   ['isento_ir', 'Isento de IR (LCI/LCA)', 'bool'],
-  ['carencia_dias', 'Carência: em dias (ex.: 90) ou meses (ex.: 6 meses). CDB que vence um tempo depois de aplicar: coloque o prazo aqui', 'int'],
+  ['carencia_dias', 'Prazo ou carência: dias (ex.: 90) ou meses (ex.: 6 meses)', 'int'],
   ['so_no_vencimento', 'Resgate só no vencimento', 'bool'],
-  ['vencimento', 'Vencimento (só se for data fixa; se vence 1 ano depois de aplicar, deixe vazio)', 'date'],
+  ['vencimento', 'Vencimento (só se for data fixa)', 'date'],
   ['pedir_texto', 'Quando dá pra pedir o resgate (texto)', 'text', 'Ex.: Qualquer dia e hora · Qualquer dia útil, até 16h'],
   ['credito_dias', 'Quando cai na conta (dias úteis; vazio = tenta entender pelo texto abaixo)', 'int'],
   ['credito_texto', 'Como cai na conta (texto)', 'text', 'Ex.: Na hora, via Pix pra conta do banco · 1 dia útil depois do pedido (D+1)'],
@@ -36,6 +36,16 @@ const CAMPOS = [
   ['fonte_url', 'Link da fonte oficial', 'text'],
   ['fonte_nome', 'Nome da fonte (ex.: Página oficial do produto)', 'text'],
 ];
+// Formulário enxuto: o básico fica à mostra; o resto vai em "Mais detalhes" (só se a oferta tiver)
+const EXTRAS = ['promo_meses', 'pct_depois', 'limite_valor', 'pct_acima', 'rende_depois', 'isento_ir', 'validade', 'credito_dias', 'cor', 'tipo_label', 'fonte_nome'];
+// Quando cada campo básico aparece (some quando não se aplica)
+const MOSTRA = {
+  pct: d => ['CDI', 'Selic'].includes(d.indexador),
+  taxa_fixa: d => ['Pre', 'IPCA', 'Selic'].includes(d.indexador),
+  so_no_vencimento: d => d.tipo !== 'caixinha',
+  vencimento: d => d.tipo !== 'caixinha',
+  carencia_dias: d => d.tipo !== 'caixinha',
+};
 const OBRIG = ['instituicao', 'nome', 'tipo', 'minimo', 'indexador', 'pct', 'fonte_url'];
 const COMPARAR = { minimo: 'Aporte mínimo', pct: '% do indexador', taxa_fixa: 'Taxa fixa', pct_depois: '% depois da promoção', promo_meses: 'Meses de promoção', limite_valor: 'Teto do rendimento', pct_acima: '% acima do teto', carencia_dias: 'Carência (dias)', credito_dias: 'Prazo de crédito', vencimento: 'Vencimento', isento_ir: 'Isenção de IR', so_no_vencimento: 'Só no vencimento' };
 
@@ -91,6 +101,20 @@ function linhaAchado(a) {
     ({ pendente: 'Analisar melhor', rejeitado: 'Rejeitado', publicado: 'Publicado', novo: 'Novo' })[a.situacao] + '</span><b>' + esc(d.nome || 'Sem nome') + ' · ' + esc(d.instituicao || '') + '</b></div>' +
     '<div class="meta">' + (a.motivo ? '<span style="font-family:inherit">' + esc(a.motivo) + '</span>' : '') + '<span>' + fData(a.decidido_em || a.encontrado_em) + '</span></div></button>';
 }
+function campoFicha(c, d) {
+  const v = c[0] === 'carencia_dias' && d.prazo_meses ? d.prazo_meses + ' meses' : d[c[0]];
+  return '<div class="campo-w" data-k="' + c[0] + '">' + campoHtml(c, v) + '</div>';
+}
+// Esconde os campos que não se aplicam ao tipo/indexador escolhido (sem perder o que já está escrito)
+function aplicarVisibilidade() {
+  const tipo = document.getElementById('f-tipo')?.value, indexador = document.getElementById('f-indexador')?.value;
+  for (const [k, f] of Object.entries(MOSTRA)) {
+    const w = document.querySelector('.campo-w[data-k="' + k + '"]'); if (!w) continue;
+    const falta = S.edit && listaConf(S.edit.falta).some(x => x.campo === k);
+    w.style.display = f({ tipo, indexador }) || falta ? '' : 'none';
+  }
+}
+document.addEventListener('change', ev => { if (ev.target.id === 'f-tipo' || ev.target.id === 'f-indexador') aplicarVisibilidade(); });
 function campoHtml([k, rot, tipo, extra], v) {
   const id = 'f-' + k;
   if (S.edit && listaConf(S.edit.falta).some(x => x.campo === k)) rot = '<span class="tag-falta">Falta conferir</span> ' + rot;
@@ -147,7 +171,9 @@ function telaFicha() {
     notaHtml(e) +
     '<div class="gpt-box"><span><b>Segunda opinião no ChatGPT</b><br><small>Copia um pedido com os dados desta ficha. Cole no ChatGPT e compare antes de publicar.</small></span><div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn btn-claro btn-sm" data-a="copiar-gpt">Copiar pedido</button><a class="btn-txt" href="https://chatgpt.com/" target="_blank" rel="noopener">Abrir o ChatGPT ↗</a></div></div>' +
     (e.ofertaId ? '<p class="nota">Ao publicar, as mudanças nos números aparecem no app como “Mudou” e quem segue ou tem alerta recebe aviso. Correções de texto não geram aviso.</p>' : '<p class="nota">Confira tudo na fonte oficial antes de publicar. Campos com * são obrigatórios.</p>') +
-    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 14px">' + CAMPOS.map(c => campoHtml(c, c[0] === 'carencia_dias' && d.prazo_meses ? d.prazo_meses + ' meses' : d[c[0]])).join('') + '</div>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 14px">' + CAMPOS.filter(c => !EXTRAS.includes(c[0])).map(c => campoFicha(c, d)).join('') + '</div>' +
+    '<details class="mais-campos"' + (CAMPOS.some(c => EXTRAS.includes(c[0]) && listaConf(e.falta).some(x => x.campo === c[0])) ? ' open' : '') + '><summary>Mais detalhes (só se a oferta tiver promoção, teto, isenção de IR...)</summary>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 14px;margin-top:10px">' + CAMPOS.filter(c => EXTRAS.includes(c[0])).map(c => campoFicha(c, d)).join('') + '</div></details>' +
     (S.erro ? '<p class="erro-msg">' + esc(S.erro) + '</p>' : '') +
     (e.acao === 'pendente' ? '<div class="confirma"><label for="f-motivo"><b>O que falta conferir?</b></label><textarea id="f-motivo">' + esc(e.motivo || '') + '</textarea><div class="row"><button class="btn btn-pri btn-sm" data-a="confirma-pendente">Guardar em Analisar melhor</button><button class="btn-txt" data-a="cancela-acao">Cancelar</button></div></div>' :
      e.acao === 'rejeitar' ? '<div class="confirma"><label for="f-motivo"><b>Por que rejeitar?</b> <span class="nota">Fica registrado.</span></label><textarea id="f-motivo"></textarea><div class="row"><button class="btn btn-pri btn-sm" data-a="confirma-rejeitar">Rejeitar</button><button class="btn-txt" data-a="cancela-acao">Cancelar</button></div></div>' :
@@ -165,6 +191,7 @@ function render() {
   else if (S.aba === 'fila') { const f = S.achados.filter(a => a.situacao === 'pendente'); lista = f.length ? f.map(linhaAchado).join('') : '<p class="vazio">Nada esperando. Ofertas com informação faltando ficam aqui.</p>'; }
   else { const f = S.achados.filter(a => ['publicado', 'rejeitado'].includes(a.situacao)); lista = f.length ? f.map(linhaAchado).join('') : '<p class="vazio">Nenhuma decisão registrada ainda.</p>'; }
   el.innerHTML = cabecalho() + '<div class="p-body">' + abas() + '<div class="fila-wrap"><div class="stack">' + lista + '</div>' + (S.edit ? telaFicha() : '<div class="p-card"><p class="nota">Escolha um item ou crie uma nova oferta.</p></div>') + '</div></div>';
+  if (S.edit) aplicarVisibilidade();
 }
 
 // ---------- Ficha ----------
@@ -184,6 +211,8 @@ function lerFicha() {
     }
     else d[k] = i.value.trim() || null;
   }
+  if (d.indexador && d.indexador !== 'CDI' && d.pct == null) d.pct = 100; // % só existe pra CDI/Selic
+  if (d.tipo === 'lci') d.isento_ir = true; // LCI/LCA é sempre isenta pra pessoa física
   if (d.credito_dias == null) d.credito_dias = diasDoTexto(d.credito_texto); // entende "em até 1 dia útil", "D+1", "na hora"
   return d;
 }
