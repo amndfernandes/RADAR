@@ -719,6 +719,7 @@ function cardGrupoCart(g){
   return '<div class="alerta-card cart-item">'+
     '<div class="of-top">'+logo(g.inst, g.cor)+'<div class="nm"><small>'+esc(g.inst)+' · '+esc(taxaAplTxt(p))+(p.limite?' até '+brl0(p.limite):'')+'</small><b>'+esc(g.nome)+'</b></div></div>'+
     '<div class="cart-nums" style="grid-template-columns:repeat(2,1fr)"><div><small>Saldo'+(g.liq?' líquido':'')+'</small><b>'+brl(g.saldo)+'</b></div><div><small>Rendeu'+(g.liq?' líquido':'')+'</small><b class="'+(g.rendeu<0?'':'pos')+'">'+sinal(g.rendeu)+'</b></div></div>'+
+    (!g.liq && g.liquido>0 && g.liquido<g.saldo-0.004?'<p class="nota" style="margin-top:-4px">Líquido hoje, sem IOF e IR: <b>'+brl(g.liquido)+'</b></p>':'')+
     (g.corrigidoEm?'<p class="nota">Saldo corrigido por você em '+dBR(g.corrigidoEm)+'. Daqui pra frente o Radar soma o rendimento a partir dele.</p>':'')+
     (p.semCondicao?'<p class="cart-dica">Contei '+fNum(p.pct)+'% do CDI, que é o que essa conta paga sem condição. Pros '+fNum(g.pctCheio)+'% é preciso: '+esc(g.condicoes)+'. Se você cumpre, toque em Editar e marque "Sim".</p>':'')+
     (venceu?'<p class="nota">Venceu: o dinheiro já deve ter voltado pra sua conta no banco. Se for o caso, tire daqui e anote onde ele foi parar.</p>':'')+
