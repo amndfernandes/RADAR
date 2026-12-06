@@ -15,7 +15,7 @@ const tabelas = {
 };
 const consulta = nome => {
   const r = { data: tabelas[nome] || [], error: null };
-  const q = { select: () => q, order: () => q, limit: () => q, eq: () => q, delete: () => q, update: () => q, insert: () => q,
+  const q = { select: () => q, order: () => q, limit: () => q, eq: () => q, delete: () => q, update: x => { console.log('UPDATE', JSON.stringify(x)); return q; }, insert: x => { console.log('INSERT', JSON.stringify(x)); return q; },
     single: async () => ({ data: r.data[0], error: null }), maybeSingle: async () => ({ data: r.data[0], error: null }), then: (ok, er) => Promise.resolve(r).then(ok, er) };
   return q;
 };
