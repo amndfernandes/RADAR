@@ -1,5 +1,6 @@
 import * as db from './db.js';
 import { corDoBanco, corTexto } from './cores.js';
+import { somaMeses } from './db-mapa.js';
 import { estimar, taxaEfetiva, temCondicao } from './carteira.js';
 import './style.css';
 
@@ -686,7 +687,7 @@ function salvarCart(){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(d.aplicadoEm||'') || d.aplicadoEm>hojeISO()) return void (S.app.erro='Coloque a data em que você colocou o dinheiro (hoje ou antes).');
   const a={id:d.id||crypto.randomUUID(), ofertaId:o?o.id:null, inst:(d.inst||'').trim(), nome:(d.nome||'').trim(), tipo:d.tipo, cor:d.cor||null,
     base:d.base, pct:d.pct, taxaFixa:d.taxaFixa, promoMeses:d.promoMeses||null, pctDepois:d.pctDepois, limite:d.limite, pctAcima:d.pctAcima,
-    isentoIR:d.outro ? d.ir==='nao' : !!d.isentoIR, vencimento:d.vencimento||(o&&o.prazoDias?new Date(Date.parse(d.aplicadoEm+'T12:00:00Z')+o.prazoDias*864e5).toISOString().slice(0,10):null), valor:Math.round(d.valor*100)/100, aplicadoEm:d.aplicadoEm,
+    isentoIR:d.outro ? d.ir==='nao' : !!d.isentoIR, vencimento:d.vencimento||(o&&o.prazoMeses?somaMeses(d.aplicadoEm,o.prazoMeses):o&&o.prazoDias?new Date(Date.parse(d.aplicadoEm+'T12:00:00Z')+o.prazoDias*864e5).toISOString().slice(0,10):null), valor:Math.round(d.valor*100)/100, aplicadoEm:d.aplicadoEm,
     cumpreCondicao: o && temCondicao(o) ? (d.cumpre==='sim' ? true : d.cumpre==='nao' ? false : null) : null, metaId: S.metas.some(x=>x.id===d.metaId) ? d.metaId : null};
   // correção manual continua valendo só se o valor e a data do depósito não mudaram
   const antes=d.id && S.carteira.find(x=>x.id===d.id);

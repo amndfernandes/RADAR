@@ -16,6 +16,14 @@ export function diasDoTexto(t) {
   return null;
 }
 
+// Soma meses no calendário; se o dia não existe no mês final, cai no último dia (31/08 + 6 meses = 28/02)
+export function somaMeses(iso, m) {
+  const [a, mes, dia] = iso.split('-').map(Number);
+  const alvo = mes - 1 + m, ano = a + Math.floor(alvo / 12), mm = ((alvo % 12) + 12) % 12;
+  const ult = new Date(Date.UTC(ano, mm + 1, 0)).getUTCDate();
+  return ano + '-' + String(mm + 1).padStart(2, '0') + '-' + String(Math.min(dia, ult)).padStart(2, '0');
+}
+const mesesTxt = m => m % 12 === 0 ? (m === 12 ? '1 ano' : m / 12 + ' anos') : m + (m === 1 ? ' mês' : ' meses');
 const prazoTxt = d => d % 365 === 0 ? (d / 365 === 1 ? '1 ano' : d / 365 + ' anos') : Math.round(d / 30.44) >= 1 && Math.abs(d - Math.round(d / 30.44) * 30.44) < 4 ? Math.round(d / 30.44) + (Math.round(d / 30.44) === 1 ? ' mês' : ' meses') : d + ' dias';
 
 export function ofertaParaTela(r, mudancas = []) {
@@ -32,9 +40,9 @@ export function ofertaParaTela(r, mudancas = []) {
     lockMeses: lock ? Math.max(1, Math.round(diasVenc / 30.44)) : 0,
     carenciaDias: lock ? diasVenc : r.carencia_dias,
     rendeDepois: n(r.rende_depois), inicioDias: r.inicio_rendimento ?? null,
-    limite: n(r.limite_valor), pctAcima: n(r.pct_acima), vencimento: r.vencimento || null, prazoDias,
+    limite: n(r.limite_valor), pctAcima: n(r.pct_acima), vencimento: r.vencimento || null, prazoDias, prazoMeses: prazoDias && r.prazo_meses ? r.prazo_meses : null,
     creditoDias: r.credito_dias ?? diasDoTexto(r.credito_texto),
-    pedir: lock ? (venc ? 'Só no vencimento (' + dataBR(r.vencimento) + ')' : 'Só no vencimento, ' + prazoTxt(prazoDias) + ' depois de aplicar') : (r.pedir_texto || ''),
+    pedir: lock ? (venc ? 'Só no vencimento (' + dataBR(r.vencimento) + ')' : 'Só no vencimento, ' + (r.prazo_meses ? mesesTxt(r.prazo_meses) : prazoTxt(prazoDias)) + ' depois de aplicar') : (r.pedir_texto || ''),
     creditoTexto: r.credito_texto || '',
     protecao: r.protecao || '', condicoes: r.condicoes || '', validade: r.validade || '',
     fonte: r.fonte_url, fonteNome: r.fonte_nome,

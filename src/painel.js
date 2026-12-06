@@ -24,7 +24,7 @@ const CAMPOS = [
   ['pct_acima', 'O que passar do teto rende quanto (% do CDI; vazio = 100)', 'num'],
   ['rende_depois', 'Depois do vencimento: quanto rende o saldo da conta (% do CDI; vazio = 100)', 'num'],
   ['isento_ir', 'Isento de IR (LCI/LCA)', 'bool'],
-  ['carencia_dias', 'Carência: dias até poder pedir o resgate (CDB que vence X dias depois de aplicar: coloque aqui, ex.: 365)', 'int'],
+  ['carencia_dias', 'Carência: em dias (ex.: 90) ou meses (ex.: 6 meses). CDB que vence um tempo depois de aplicar: coloque o prazo aqui', 'int'],
   ['so_no_vencimento', 'Resgate só no vencimento', 'bool'],
   ['vencimento', 'Vencimento (só se for data fixa; se vence 1 ano depois de aplicar, deixe vazio)', 'date'],
   ['pedir_texto', 'Quando dá pra pedir o resgate (texto)', 'text', 'Ex.: Qualquer dia e hora · Qualquer dia útil, até 16h'],
@@ -147,7 +147,7 @@ function telaFicha() {
     notaHtml(e) +
     '<div class="gpt-box"><span><b>Segunda opinião no ChatGPT</b><br><small>Copia um pedido com os dados desta ficha. Cole no ChatGPT e compare antes de publicar.</small></span><div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn btn-claro btn-sm" data-a="copiar-gpt">Copiar pedido</button><a class="btn-txt" href="https://chatgpt.com/" target="_blank" rel="noopener">Abrir o ChatGPT ↗</a></div></div>' +
     (e.ofertaId ? '<p class="nota">Ao publicar, as mudanças nos números aparecem no app como “Mudou” e quem segue ou tem alerta recebe aviso. Correções de texto não geram aviso.</p>' : '<p class="nota">Confira tudo na fonte oficial antes de publicar. Campos com * são obrigatórios.</p>') +
-    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 14px">' + CAMPOS.map(c => campoHtml(c, d[c[0]])).join('') + '</div>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 14px">' + CAMPOS.map(c => campoHtml(c, c[0] === 'carencia_dias' && d.prazo_meses ? d.prazo_meses + ' meses' : d[c[0]])).join('') + '</div>' +
     (S.erro ? '<p class="erro-msg">' + esc(S.erro) + '</p>' : '') +
     (e.acao === 'pendente' ? '<div class="confirma"><label for="f-motivo"><b>O que falta conferir?</b></label><textarea id="f-motivo">' + esc(e.motivo || '') + '</textarea><div class="row"><button class="btn btn-pri btn-sm" data-a="confirma-pendente">Guardar em Analisar melhor</button><button class="btn-txt" data-a="cancela-acao">Cancelar</button></div></div>' :
      e.acao === 'rejeitar' ? '<div class="confirma"><label for="f-motivo"><b>Por que rejeitar?</b> <span class="nota">Fica registrado.</span></label><textarea id="f-motivo"></textarea><div class="row"><button class="btn btn-pri btn-sm" data-a="confirma-rejeitar">Rejeitar</button><button class="btn-txt" data-a="cancela-acao">Cancelar</button></div></div>' :
@@ -175,6 +175,8 @@ function lerFicha() {
     if (tipo === 'bool') d[k] = i.checked;
     else if (tipo === 'num' || tipo === 'int') {
       const bruto = i.value.trim(), s = bruto.replace(/\./g, '').replace(',', '.');
+      // Carência aceita "6 meses": guarda os meses (vencimento na mesma data do mês) e os dias aproximados
+      if (k === 'carencia_dias') { const mm = /^(\d+)\s*m/i.exec(bruto); d.prazo_meses = mm ? Number(mm[1]) : null; if (mm) { d[k] = Math.round(d.prazo_meses * 30.44); continue; } }
       let v = s === '' ? null : (tipo === 'int' ? parseInt(s, 10) : parseFloat(s));
       if (v != null && isNaN(v)) v = k === 'credito_dias' ? diasDoTexto(bruto) : NaN; // aceita "em até 1 dia útil"
       if (v != null && isNaN(v)) { d.__invalido = rot; v = null; }
@@ -190,7 +192,7 @@ function validar(d) {
   for (const k of OBRIG) if (d[k] == null || d[k] === '') return 'Preencha: ' + CAMPOS.find(c => c[0] === k)[1] + '.';
   if (d.cor && !/^#[0-9a-fA-F]{6}$/.test(d.cor)) return 'A cor precisa ser um código como #820AD1.';
   if (!/^https:\/\//.test(d.fonte_url)) return 'O link da fonte precisa começar com https://';
-  if (d.so_no_vencimento && !d.vencimento && !(d.carencia_dias > 0)) return 'Coloque a data de vencimento ou, se ele vence um tempo depois de aplicar, os dias na Carência (ex.: 365).';
+  if (d.so_no_vencimento && !d.vencimento && !(d.carencia_dias > 0)) return 'Coloque a data de vencimento ou, se ele vence um tempo depois de aplicar, o prazo na Carência (ex.: 6 meses ou 365).';
   if ((d.indexador === 'Pre' || d.indexador === 'IPCA') && d.taxa_fixa == null) return 'Coloque a taxa fixa ao ano.';
   if (d.promo_meses && d.pct_depois == null) return 'Coloque o % depois da promoção.';
   return null;

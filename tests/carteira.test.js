@@ -77,3 +77,12 @@ test('carteira: rendimento de sexta só aparece na segunda', () => {
   assert.equal(sab.diasUteis, 3); assert.equal(dom.diasUteis, 3);
   assert.equal(seg.diasUteis, 4); // + sexta
 });
+
+import { somaMeses } from '../src/db-mapa.js';
+test('vencimento em meses: mesma data do mês, ou último dia', () => {
+  assert.equal(somaMeses('2026-12-06', 6), '2027-06-06');
+  assert.equal(somaMeses('2026-08-31', 6), '2027-02-28');
+  assert.equal(somaMeses('2027-08-31', 6), '2028-02-29');
+  assert.equal(somaMeses('2026-01-31', 1), '2026-02-28');
+  assert.equal(somaMeses('2026-12-06', 12), '2027-12-06');
+});
