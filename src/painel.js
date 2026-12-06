@@ -27,6 +27,7 @@ const CAMPOS = [
   ['rende_depois', 'Depois do vencimento: quanto rende o saldo da conta (% do CDI; 0 = não rende; vazio = 100)', 'num'],
   ['isento_ir', 'Isento de IR (LCI/LCA)', 'bool'],
   ['rende_fds', 'Rende também no fim de semana e feriado (ex.: 99Pay)', 'bool'],
+  ['inicio_rendimento', 'Quando o rendimento aparece', 'select', [['', 'Rende no dia do depósito; aparece no dia seguinte (ex.: Mercado Pago)'], ['0', 'Rende no dia do depósito; aparece no mesmo dia (ex.: Nubank)'], ['1', 'Só começa no dia útil seguinte ao depósito (ex.: PicPay)']]],
   ['carencia_dias', 'Prazo ou carência (em dias, ex.: 90, ou meses, ex.: 6 meses)', 'int'],
   ['so_no_vencimento', 'Resgate só no vencimento', 'bool'],
   ['vencimento', 'Vencimento (só se for data fixa)', 'date'],
@@ -41,7 +42,7 @@ const CAMPOS = [
   ['fonte_nome', 'Nome da fonte (ex.: Página oficial do produto)', 'text'],
 ];
 // Formulário enxuto: o básico fica à mostra; o resto vai em "Mais detalhes" (só se a oferta tiver)
-const EXTRAS = ['promo_meses', 'pct_depois', 'limite_valor', 'pct_acima', 'aplicacao_max', 'rende_depois', 'isento_ir', 'validade', 'credito_dias', 'cor', 'tipo_label', 'fonte_nome'];
+const EXTRAS = ['promo_meses', 'pct_depois', 'limite_valor', 'pct_acima', 'aplicacao_max', 'inicio_rendimento', 'rende_depois', 'isento_ir', 'validade', 'credito_dias', 'cor', 'tipo_label', 'fonte_nome'];
 // Quando cada campo básico aparece (some quando não se aplica)
 const MOSTRA = {
   pct: d => ['CDI', 'Selic'].includes(d.indexador),
@@ -109,6 +110,7 @@ function linhaAchado(a) {
 }
 function campoFicha(c, d) {
   let v = c[0] === 'carencia_dias' && d.prazo_meses ? d.prazo_meses + ' meses' : d[c[0]];
+  if (c[0] === 'inicio_rendimento') v = v == null ? '' : String(v);
   if (c[0] === 'cor' && !v) v = corDoBanco(d.instituicao); // cor parecida com a do banco, sem precisar preencher
   return '<div class="campo-w" data-k="' + c[0] + '">' + campoHtml(c, v) + '</div>';
 }
@@ -229,6 +231,7 @@ function lerFicha() {
     else d[k] = i.value.trim() || null;
   }
   if (d.indexador && d.indexador !== 'CDI' && d.pct == null) d.pct = 100; // % só existe pra CDI/Selic
+  d.inicio_rendimento = d.inicio_rendimento == null || d.inicio_rendimento === '' ? null : Number(d.inicio_rendimento);
   if (d.tipo === 'lci') d.isento_ir = true; // LCI/LCA é sempre isenta pra pessoa física
   if (d.credito_dias == null) d.credito_dias = diasDoTexto(d.credito_texto); // entende "em até 1 dia útil", "D+1", "na hora"
   return d;

@@ -4,7 +4,10 @@
 
 const DIA = 864e5;
 const dataLocal = s => new Date(s + 'T12:00:00Z');
-const ehUtil = d => { const w = d.getUTCDay(); return w !== 0 && w !== 6; };
+// Feriados nacionais (sem CDI nesses dias). Atualizar todo ano.
+const FERIADOS = new Set(['2026-01-01','2026-02-16','2026-02-17','2026-04-03','2026-04-21','2026-05-01','2026-06-04','2026-09-07','2026-10-12','2026-11-02','2026-11-20','2026-12-25',
+  '2027-01-01','2027-02-08','2027-02-09','2027-03-26','2027-04-21','2027-05-27','2027-09-07','2027-10-12','2027-11-02','2027-11-15','2028-01-01']);
+const ehUtil = d => { const w = d.getUTCDay(); return w !== 0 && w !== 6 && !FERIADOS.has(d.toISOString().slice(0, 10)); };
 const proxUtil = d => { let x = new Date(d.getTime() + DIA); while (!ehUtil(x)) x = new Date(x.getTime() + DIA); return x; };
 export const aliqIR = dias => dias <= 180 ? 0.225 : dias <= 360 ? 0.20 : dias <= 720 ? 0.175 : 0.15;
 // IOF regressivo (tabela oficial): no 1º dia leva 96% do rendimento, cai até 3% no 29º e zera a partir do 30º dia corrido.
@@ -33,6 +36,14 @@ function taxaAnual(p, pctUsado, ref) {
 }
 function pctNoMes(p, m) { return (p.promoMeses && m >= p.promoMeses && p.pctDepois != null) ? p.pctDepois : (p.pct ?? 100); }
 const fatorDia = (a, corrido) => Math.pow(1 + a / 100, 1 / (corrido ? 365 : 252)) - 1;
+// Como os bancos fazem: o % vale sobre o CDI DO DIA (taxa diária do CDI × %), não sobre a taxa anual.
+// Conferido com a Caixinha Turbo do Nubank em 06/12/2026: R$ 5.000 a 115%, 14 dias úteis = R$ 41,04 exatos.
+function fatorDiaP(p, pctUsado, ref, corrido) {
+  const n = corrido ? 365 : 252, dia = a => Math.pow(1 + a / 100, 1 / n) - 1;
+  if (p.base === 'Pre' || p.base === 'IPCA') return dia(taxaAnual(p, pctUsado, ref));
+  if (p.base === 'Selic') return dia(ref.selic || ref.cdi) * pctUsado / 100 + dia(p.taxaFixa || 0);
+  return dia(ref.cdi) * pctUsado / 100;
+}
 
 /**
  * p: { base, pct, taxaFixa, promoMeses, pctDepois, limite, pctAcima, isentoIR, vencimento, valor, aplicadoEm }
@@ -42,6 +53,7 @@ const fatorDia = (a, corrido) => Math.pow(1 + a / 100, 1 / (corrido ? 365 : 252)
  * já estava lá, e o Radar não sabe a hora. Para no vencimento.
  * rendeFds: o banco paga todo dia corrido, fim de semana e feriado também (ex.: 99Pay). Aí cada dia rende 1/365 do ano
  * e o rendimento de sábado aparece no domingo.
+ * inicioDias = 0: rende o dia do depósito inteiro e o rendimento do dia já aparece no mesmo dia (ex.: Nubank).
  * inicioDias = 1: o banco só começa a render no dia útil seguinte ao depósito (ex.: PicPay), sem meio dia.
  * Correção manual: se a pessoa disse que o banco mostrava saldoCorrigido no dia corrigidoEm (de manhã, já com o
  * rendimento até a véspera), a conta recomeça desse valor, contando dia inteiro a partir de corrigidoEm.
@@ -63,14 +75,15 @@ export function estimar(p, ref, hoje) {
   for (let d = inicioConta; d < fim; d = new Date(d.getTime() + DIA)) {
     if (!p.rendeFds) {
       if (!ehUtil(d)) continue;
-      // O rendimento de um dia útil só cai no próximo dia útil: o de sexta aparece na segunda, não no sábado
-      if (proxUtil(d) > fimHoje) continue;
+      // O rendimento de um dia útil só cai no próximo dia útil: o de sexta aparece na segunda, não no sábado.
+      // inicioDias 0 (ex.: Nubank): o banco já mostra o rendimento no próprio dia, então sexta conta no fim de semana.
+      if (p.inicioDias !== 0 && proxUtil(d) > fimHoje) continue;
     }
     const noDeposito = !corr && d.getTime() === ini.getTime();
     if (noDeposito && p.inicioDias === 1) continue;
-    const peso = noDeposito ? 0.5 : 1;
+    const peso = noDeposito && p.inicioDias !== 0 ? 0.5 : 1;
     const m = Math.floor((d - ini) / DIA / 30.44);
-    saldos = saldos.map((s, i) => s * Math.pow(1 + fatorDia(taxaAnual(p, pctParte(partes[i][1], m), ref), p.rendeFds), peso));
+    saldos = saldos.map((s, i) => s * Math.pow(1 + fatorDiaP(p, pctParte(partes[i][1], m), ref, p.rendeFds), peso));
     diasUteis += peso;
   }
   const saldo = saldos.reduce((a, b) => a + b, 0);
@@ -78,7 +91,7 @@ export function estimar(p, ref, hoje) {
   const diasCorridos = Math.max(0, Math.round((fim - ini) / DIA));
   const venceu = !!(venc && venc <= fimHoje);
   const mHoje = Math.floor((fimHoje - ini) / DIA / 30.44);
-  const porDia = venceu ? 0 : saldos.reduce((a, s, i) => a + s * fatorDia(taxaAnual(p, pctParte(partes[i][1], mHoje), ref), p.rendeFds), 0);
+  const porDia = venceu ? 0 : saldos.reduce((a, s, i) => a + s * fatorDiaP(p, pctParte(partes[i][1], mHoje), ref, p.rendeFds), 0);
   // Se tirar hoje: primeiro sai o IOF (só nos primeiros 29 dias), depois o IR sobre o que sobrou do rendimento
   const iof = Math.max(0, rendeu) * aliqIOF(diasCorridos);
   const ir = p.isentoIR ? 0 : Math.max(0, rendeu - iof) * aliqIR(diasCorridos);

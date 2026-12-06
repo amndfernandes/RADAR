@@ -15,7 +15,8 @@ test('carteira: 100% do CDI por 252 dias úteis rende o CDI do ano', () => {
 test('carteira: acima do limite rende o % de cima', () => {
   const p = { base: 'CDI', pct: 115, limite: 5000, pctAcima: 100, valor: 8000, aplicadoEm: '2026-01-02' };
   const r = estimar(p, ref, '2026-01-09');
-  const esp = 5000 * (Math.pow(1 + 14.65 * 1.15 / 100, 4.5 / 252) - 1) + 3000 * (Math.pow(1.1465, 4.5 / 252) - 1);
+  const d = Math.pow(1.1465, 1 / 252) - 1; // % sobre o CDI do dia
+  const esp = 5000 * (Math.pow(1 + d * 1.15, 4.5) - 1) + 3000 * (Math.pow(1 + d, 4.5) - 1);
   assert.ok(Math.abs(r.rendeu - esp) < 1e-9);
   assert.equal(r.acimaDoLimite, 3000);
 });
@@ -95,4 +96,10 @@ test('rende no fim de semana (99Pay): sábado aparece no domingo', () => {
   assert.ok(dom.rendeu > sab.rendeu, 'domingo rende');
   const util = estimar(Object.assign({}, p, { rendeFds: false }), ref, '2026-12-07');
   assert.ok(dom.rendeu > util.rendeu);
+});
+
+test('Nubank (inicioDias 0): R$ 5.000 a 115% de 16/11 a 06/12 dá R$ 41,04 (feriado 20/11 fora)', () => {
+  const r = estimar({ base: 'CDI', pct: 115, valor: 5000, aplicadoEm: '2026-11-16', inicioDias: 0 }, { cdi: 13.65 }, '2026-12-06');
+  assert.equal(r.diasUteis, 14);
+  assert.equal(Math.round(r.rendeu * 100) / 100, 41.04);
 });
