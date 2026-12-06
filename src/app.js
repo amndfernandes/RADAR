@@ -187,7 +187,7 @@ function fraseMetaCard(o){
 function fraseMetaAtencao(o, av){
   const f=fraseMetaCard(o); if(!f) return '';
   const atencoes=av.itens.filter(x=>x.t==='at'); if(atencoes.length!==1 || !/^Resgate/.test(atencoes[0].txt)) return '';
-  const porem = o.lockMeses>0 ? 'o dinheiro fica preso no CDB até '+(vencData(o)||'o vencimento')+' e depois volta pra sua conta, '+rendeDepoisTxt(o)
+  const porem = o.lockMeses>0 ? 'o dinheiro fica preso no CDB '+(vencData(o)?'até '+vencData(o):'por '+mesesTxt(o.prazoMeses||o.lockMeses)+' depois de aplicar')+' e depois volta pra sua conta, '+rendeDepoisTxt(o)
     : carencia(o)>0 ? 'o dinheiro fica preso nos primeiros '+carencia(o)+' dias'
     : 'o dinheiro demora '+(o.creditoDias===1?'1 dia útil':o.creditoDias+' dias úteis')+' pra cair na conta';
   return f.replace(/\.$/,'')+', mas '+porem+'.';
@@ -479,7 +479,7 @@ function cardOferta(o){
     (o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
     (st.ok ? '<div class="rend2"><span>Rendimento líquido estimado em '+mesesTxt(meses)+'</span><b>+'+brl(st.pj.rend)+'</b></div>'+
       '<div class="saldo-linha"><span>Saldo líquido estimado ao fim de&nbsp;'+mesesTxt(meses).replace(' ','&nbsp;')+'</span>'+(simPessoal()?'<b>'+brl(st.pj.final)+'</b>':'<span class="link-sim" data-a="simular-meus" role="button" tabindex="0">Simular com meus valores</span>')+'</div>'+
-      (depoisVencTxt(o,meses)?'<p class="nota" style="margin-top:-6px">Vence em '+(vencData(o)||mesesTxt(o.lockMeses))+'. Depois disso, o dinheiro fica na conta '+rendeDepoisTxt(o)+'.</p>':'')+(st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
+      (depoisVencTxt(o,meses)?'<p class="nota" style="margin-top:-6px">'+(vencData(o)?'Vence em '+vencData(o):'Vence '+mesesTxt(o.prazoMeses||o.lockMeses)+' depois de aplicar')+'. Depois disso, o dinheiro fica na conta '+rendeDepoisTxt(o)+'.</p>':'')+(st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
       : '<div class="rend"><b style="font-size:17px;color:var(--verde)">'+esc(st.frase)+'</b></div><p class="nota" style="margin-top:-6px">'+(st.motivo==='prazo'?esc(quandoResgatePrazo(o)):esc(st.sub))+'</p>')+
     '<div class="facts"><div class="fact"><small>Pra começar</small><b>'+(o.tipo==='tesouro'&&o.minimoData?'~':'')+brl(o.min)+'</b>'+(o.tipo==='tesouro'&&o.minimoData?'<span class="min-nota">1% do título, muda todo dia</span>':'')+'</div><div class="fact"><small>Resgate</small><b>'+(o.lockMeses?'Só no vencimento':carencia(o)>0?'Após '+Math.round(carencia(o)/30)+' meses, cai '+esc(creditoTxtCurto(o.creditoDias)):(/dia(s)? út/i.test(o.pedir||'') ? 'Qualquer dia útil, cai '+(o.creditoDias===0?'no mesmo dia':esc(creditoTxtCurto(o.creditoDias))) : 'Quando quiser, cai '+esc(creditoTxtCurto(o.creditoDias))))+'</b></div></div>'+
     mud+
