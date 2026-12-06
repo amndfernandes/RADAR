@@ -680,8 +680,12 @@ function taxaDaAplicacao(a){
 }
 const taxaAplTxt = a => a.base==='Pre' ? fNum(a.taxaFixa)+'% ao ano' : a.base==='IPCA' ? 'IPCA + '+fNum(a.taxaFixa)+'%' : a.base==='Selic' ? 'Selic'+(a.taxaFixa?' + '+fNum(a.taxaFixa)+'%':'') : fNum(a.pct)+'% do CDI';
 // Bancos cujo app mostra o saldo do cofrinho já líquido (sem IOF e IR). Aí a carteira mostra igual, pra bater com o app.
-const BANCOS_LIQUIDO = ['mercado pago'];
-const mostraLiquido = a => BANCOS_LIQUIDO.includes(String(a.inst||'').trim().toLowerCase()) && (a.tipo==='caixinha' || !a.tipo);
+// Padrão (pedido do Marcus em 06/12): cofrinho mostra saldo líquido; os bancos abaixo mostram o bruto em destaque.
+const BANCOS_BRUTO = ['nubank'];
+// Cofrinho sem IR nem IOF até a data (99Pay: "até 31/12/2026, o lucro não tem desconto de IR nem de IOF")
+const ISENTO_ATE = { '99pay': '2026-12-31' };
+const instKey = a => String(a.inst||'').trim().toLowerCase();
+const mostraLiquido = (a, of) => (a.tipo || (of && of.tipo))==='caixinha' && !BANCOS_BRUTO.includes(instKey(a));
 function calcCarteira(){
   const ref={cdi:CDI, selic:SELIC||CDI, ipca:IPCA||0}, hoje=hojeISO(), usado={}, grupos=new Map();
   S.carteira.slice().sort((a,b)=>a.aplicadoEm<b.aplicadoEm?-1:a.aplicadoEm>b.aplicadoEm?1:0).forEach(a=>{
@@ -691,7 +695,8 @@ function calcCarteira(){
     const e=estimar(p, ref, hoje);
     const of=a.ofertaId && S.offers.find(x=>x.id===a.ofertaId);
     if(!grupos.has(k)) grupos.set(k, {k, inst:a.inst, nome:a.nome, cor:a.cor, p:taxaDaAplicacao(a), pctCheio:of?of.pct:null, condicoes:of?String(of.condicoes||'').split(/\.\s/)[0]:'', itens:[], valor:0, saldo:0, rendeu:0, porDia:0, liquido:0, iof:0, acima:0, corrigidoEm:null});
-    if(mostraLiquido(a)){
+    if(ISENTO_ATE[instKey(a)] && hoje<=ISENTO_ATE[instKey(a)]){ e.iof=0; e.ir=0; e.liquido=e.saldo; e.rendeuLiquido=e.rendeu; }
+    if(mostraLiquido(a, of)){
       // Se a pessoa corrigiu o saldo com o valor do app (já líquido), o imposto só vale sobre o que rendeu depois da correção
       const imp=(e.iof+e.ir)*(a.saldoCorrigido!=null && e.rendeu>0 ? Math.max(0, e.saldo-a.saldoCorrigido)/e.rendeu : 1);
       const f=e.rendeu>0?(e.rendeu-imp)/e.rendeu:1; e.extrato=(e.extrato||[]).map(x=>({data:x.data, v:x.v*f})); e.saldo-=imp; e.rendeu-=imp; e.liq=true; }
@@ -718,7 +723,7 @@ function cardGrupoCart(g){
   const varias=g.itens.length>1;
   return '<div class="alerta-card cart-item">'+
     '<div class="of-top">'+logo(g.inst, g.cor)+'<div class="nm"><small>'+esc(g.inst)+' · '+esc(taxaAplTxt(p))+(p.limite?' até '+brl0(p.limite):'')+'</small><b>'+esc(g.nome)+'</b></div></div>'+
-    '<div class="cart-nums" style="grid-template-columns:repeat(2,1fr)"><div><small>Saldo'+(g.liq?' líquido':'')+'</small><b>'+brl(g.saldo)+'</b></div><div><small>Rendeu'+(g.liq?' líquido':'')+'</small><b class="'+(g.rendeu<0?'':'pos')+'">'+sinal(g.rendeu)+'</b></div></div>'+
+    '<div class="cart-nums" style="grid-template-columns:repeat(2,1fr)"><div><small>Saldo '+(g.liq?'líquido':'bruto')+'</small><b>'+brl(g.saldo)+'</b></div><div><small>Rendeu '+(g.liq?'líquido':'bruto')+'</small><b class="'+(g.rendeu<0?'':'pos')+'">'+sinal(g.rendeu)+'</b></div></div>'+
     (!g.liq && g.liquido>0 && g.liquido<g.saldo-0.004?'<p class="nota" style="margin-top:-4px">Líquido hoje, sem IOF e IR: <b style="font-size:inherit">'+brl(g.liquido)+'</b></p>':'')+
     (g.corrigidoEm?'<p class="nota">Saldo corrigido por você em '+dBR(g.corrigidoEm)+'. Daqui pra frente o Radar soma o rendimento a partir dele.</p>':'')+
     (p.semCondicao?'<p class="cart-dica">Contei '+fNum(p.pct)+'% do CDI, que é o que essa conta paga sem condição. Pros '+fNum(g.pctCheio)+'% é preciso: '+esc(g.condicoes)+'. Se você cumpre, toque em Editar e marque "Sim".</p>':'')+
