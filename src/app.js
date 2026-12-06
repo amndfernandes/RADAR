@@ -147,6 +147,7 @@ function projetar(o, ini, men, meses){
   const dep = {base:'CDI', pct:o.rendeDepois??100};
   let invest=0, bruto=0, ir=0, pend=0, inicio=null;
   const aportes=[[0,ini+men]]; for(let k=1;k<meses;k++) aportes.push([k,men]);
+  if(L===null && ((o.limite>0) || (o.maximo>0))) return projetarComTeto(o, aportes, meses);
   for(const [k,c] of aportes){
     if(L!==null && k>=L){
       const v0=(c||0)+pend; pend=0; if(!(v0>0)) continue;
@@ -166,6 +167,25 @@ function projetar(o, ini, men, meses){
     let v=pend; for(let m=k;m<meses;m++) v*=1+taxaMes(o,m); const g=v-pend; if(!o.isentoIR) ir+=g*aliqIR((meses-k)*30); bruto+=v; invest+=pend; pend=0;
   }
   return {invest, ir, final:bruto-ir+pend, rend:bruto-ir-invest, inicio, parado:pend};
+}
+// Oferta com teto: o % maior vale só até "limite" (o resto rende pctAcima) e/ou o banco aceita no máximo "maximo" por pessoa.
+// Simula o saldo mês a mês. O que passa do máximo não entra (fica de fora da conta, em "fora").
+// IR: sobre o ganho total, com a alíquota do tempo médio que o dinheiro ficou aplicado.
+function projetarComTeto(o, aportes, meses){
+  const acima = {base:o.base, pct:o.pctAcima??100, taxaFixa:o.taxaFixa};
+  let saldo=0, invest=0, pend=0, fora=0, inicio=null, diasPond=0;
+  for(let k=0;k<meses;k++){
+    const c = (aportes[k]&&aportes[k][1])||0;
+    pend+=c;
+    if(pend>0 && pend>=(o.min||0)){
+      let entra=pend; pend=0;
+      if(o.maximo>0){ const cabe=Math.max(0, o.maximo-invest); if(entra>cabe){ fora+=entra-cabe; entra=cabe; } }
+      if(entra>0){ if(inicio===null) inicio=k; invest+=entra; saldo+=entra; diasPond+=entra*(meses-k)*30; }
+    }
+    if(saldo>0){ const lim=o.limite>0?Math.min(saldo,o.limite):saldo; saldo = lim*(1+taxaMes(o,k)) + (saldo-lim)*(1+taxaMes(acima,k)); }
+  }
+  const ganho=saldo-invest, ir = o.isentoIR||invest<=0 ? 0 : ganho*aliqIR(diasPond/invest);
+  return {invest, ir, final:saldo-ir+pend, rend:saldo-ir-invest, inicio, parado:pend, fora};
 }
 // Conta reversa: quanto guardar por mês nesta oferta pra chegar na meta, já contando o rendimento líquido
 function mensalNecessario(o, meta, ja, meses){
@@ -489,6 +509,7 @@ function cardOferta(o){
     (o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
     (st.ok ? '<div class="rend2"><span>Rendimento líquido estimado em '+mesesTxt(meses)+'</span><b>+'+brl(st.pj.rend)+'</b></div>'+
       '<div class="saldo-linha"><span>Saldo líquido estimado ao fim de&nbsp;'+mesesTxt(meses).replace(' ','&nbsp;')+'</span>'+(simPessoal()?'<b>'+brl(st.pj.final)+'</b>':'<span class="link-sim" data-a="simular-meus" role="button" tabindex="0">Simular com meus valores</span>')+'</div>'+
+      (st.pj.fora>0?'<p class="nota" style="margin-top:-6px">Aceita no máximo '+brl0(o.maximo)+' por pessoa. A conta usa só esse valor; os outros '+brl0(st.pj.fora)+' ficam de fora.</p>':'')+
       (depoisVencTxt(o,meses)?'<p class="nota" style="margin-top:-6px">'+(vencData(o)?'Vence em '+vencData(o):'Vence '+mesesTxt(o.prazoMeses||o.lockMeses)+' depois de aplicar')+'. Depois disso, o dinheiro fica na conta '+rendeDepoisTxt(o)+'.</p>':'')+(st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
       : '<div class="rend"><b style="font-size:17px;color:var(--verde)">'+esc(st.frase)+'</b></div><p class="nota" style="margin-top:-6px">'+(st.motivo==='prazo'?esc(quandoResgatePrazo(o)):esc(st.sub))+'</p>')+
     '<div class="facts"><div class="fact"><small>Pra começar</small><b>'+(o.tipo==='tesouro'&&o.minimoData?'~':'')+brl(o.min)+'</b>'+(o.tipo==='tesouro'&&o.minimoData?'<span class="min-nota">1% do título, muda todo dia</span>':'')+'</div><div class="fact"><small>Resgate</small><b>'+(o.lockMeses?'Só no vencimento':carencia(o)>0?(carencia(o)===1?'Do dia útil seguinte em diante':carencia(o)<60?'Após '+carencia(o)+' dias':'Após '+Math.round(carencia(o)/30)+' meses')+caiTxt(o.creditoDias):(/dia(s)? út/i.test(o.pedir||'') ? 'Qualquer dia útil'+(o.creditoDias===0?', cai no mesmo dia':caiTxt(o.creditoDias)) : 'Quando quiser'+caiTxt(o.creditoDias)))+'</b></div></div>'+
@@ -574,6 +595,7 @@ function telaOferta(){
       '<div><dt>Aporte mínimo</dt><dd>'+brl(o.min)+(o.tipo==='tesouro'&&o.minimoData?'<span class="min-nota">1% do título no dia '+o.minimoData.split("-").reverse().slice(0,2).join("/")+'. Muda todo dia: confira no <a href="https://www.tesourodireto.com.br/titulos/precos-e-taxas.htm" target="_blank" rel="noopener">site do Tesouro</a>.</span>':'')+'</dd></div>'+
       '<div><dt>Taxa e indexador</dt><dd>'+esc(taxa)+' · '+esc(o.indexador)+'</dd></div>'+
       (o.tipo==='caixinha'?'<div><dt>Fim de semana</dt><dd>'+(o.rendeFds?'Rende todo dia, inclusive fim de semana e feriado':'Rende só em dias úteis')+'</dd></div>':'')+
+      (o.maximo>0?'<div><dt>Aplicação máxima</dt><dd>'+brl0(o.maximo)+' por pessoa</dd></div>':'')+
       '<div><dt>Condições da taxa</dt><dd>'+esc(o.condicoes)+'</dd></div>'+
       '<div><dt>Validade da oferta</dt><dd>'+esc(o.validade)+'</dd></div>'+
       '<div><dt>Proteção</dt><dd>'+esc(o.protecao)+'</dd></div>'+

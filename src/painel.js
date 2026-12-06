@@ -22,6 +22,7 @@ const CAMPOS = [
   ['promo_meses', 'Promoção: por quantos meses vale o % acima', 'int'],
   ['pct_depois', 'Promoção: % depois que acaba', 'num'],
   ['limite_valor', 'Teto do rendimento: o % vale até quantos reais (ex.: 5000; vazio = sem teto)', 'num'],
+  ['aplicacao_max', 'Aplicação máxima por pessoa (R$; o banco não aceita mais que isso; vazio = sem máximo)', 'num'],
   ['pct_acima', 'O que passar do teto rende quanto (% do CDI; vazio = 100)', 'num'],
   ['rende_depois', 'Depois do vencimento: quanto rende o saldo da conta (% do CDI; 0 = não rende; vazio = 100)', 'num'],
   ['isento_ir', 'Isento de IR (LCI/LCA)', 'bool'],
@@ -40,7 +41,7 @@ const CAMPOS = [
   ['fonte_nome', 'Nome da fonte (ex.: Página oficial do produto)', 'text'],
 ];
 // Formulário enxuto: o básico fica à mostra; o resto vai em "Mais detalhes" (só se a oferta tiver)
-const EXTRAS = ['promo_meses', 'pct_depois', 'limite_valor', 'pct_acima', 'rende_depois', 'isento_ir', 'validade', 'credito_dias', 'cor', 'tipo_label', 'fonte_nome'];
+const EXTRAS = ['promo_meses', 'pct_depois', 'limite_valor', 'pct_acima', 'aplicacao_max', 'rende_depois', 'isento_ir', 'validade', 'credito_dias', 'cor', 'tipo_label', 'fonte_nome'];
 // Quando cada campo básico aparece (some quando não se aplica)
 const MOSTRA = {
   pct: d => ['CDI', 'Selic'].includes(d.indexador),
@@ -52,7 +53,7 @@ const MOSTRA = {
   rende_fds: d => d.tipo === 'caixinha',
 };
 const OBRIG = ['instituicao', 'nome', 'tipo', 'minimo', 'indexador', 'pct', 'fonte_url'];
-const COMPARAR = { minimo: 'Aporte mínimo', pct: '% do indexador', taxa_fixa: 'Taxa fixa', pct_depois: '% depois da promoção', promo_meses: 'Meses de promoção', limite_valor: 'Teto do rendimento', pct_acima: '% acima do teto', carencia_dias: 'Carência (dias)', credito_dias: 'Prazo de crédito', vencimento: 'Vencimento', isento_ir: 'Isenção de IR', so_no_vencimento: 'Só no vencimento', onde_comprar: 'Onde comprar' };
+const COMPARAR = { minimo: 'Aporte mínimo', pct: '% do indexador', taxa_fixa: 'Taxa fixa', pct_depois: '% depois da promoção', promo_meses: 'Meses de promoção', limite_valor: 'Teto do rendimento', pct_acima: '% acima do teto', aplicacao_max: 'Aplicação máxima', carencia_dias: 'Carência (dias)', credito_dias: 'Prazo de crédito', vencimento: 'Vencimento', isento_ir: 'Isenção de IR', so_no_vencimento: 'Só no vencimento', onde_comprar: 'Onde comprar' };
 
 const S = { usuario: null, curador: false, aba: 'revisar', ofertas: [], achados: [], edit: null, erro: null, ocupado: false };
 
