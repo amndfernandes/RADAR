@@ -25,7 +25,7 @@ const CAMPOS = [
   ['pct_acima', 'O que passar do teto rende quanto (% do CDI; vazio = 100)', 'num'],
   ['rende_depois', 'Depois do vencimento: quanto rende o saldo da conta (% do CDI; 0 = não rende; vazio = 100)', 'num'],
   ['isento_ir', 'Isento de IR (LCI/LCA)', 'bool'],
-  ['carencia_dias', 'Prazo ou carência: dias (ex.: 90) ou meses (ex.: 6 meses)', 'int'],
+  ['carencia_dias', 'Prazo ou carência (em dias, ex.: 90, ou meses, ex.: 6 meses)', 'int'],
   ['so_no_vencimento', 'Resgate só no vencimento', 'bool'],
   ['vencimento', 'Vencimento (só se for data fixa)', 'date'],
   ['pedir_texto', 'Quando dá pra pedir o resgate (texto)', 'text', 'Ex.: Qualquer dia e hora · Qualquer dia útil, até 16h'],
@@ -151,18 +151,26 @@ function pedidoGPT(d, falta) {
     return String(x);
   };
   const jeito = c => c[2] === 'bool' ? 'Sim ou Não' : c[2] === 'select' ? 'uma destas opções: ' + c[3].map(o => '"' + o[1] + '"').join(' ou ') : c[2] === 'date' ? 'data DD/MM/AAAA' : c[2] === 'num' || c[2] === 'int' ? 'só o número' : 'texto curto';
-  const campos = CAMPOS.filter(c => c[0] !== 'cor');
+  // Mesma ordem e mesmos campos que aparecem na ficha: os básicos que valem pra essa oferta, depois os de "Mais detalhes" que estão preenchidos
+  const vale = c => !MOSTRA[c[0]] || MOSTRA[c[0]](d);
+  const temValor = c => d[c[0]] != null && d[c[0]] !== '' && !(c[2] === 'bool' && !d[c[0]]);
+  const basicos = CAMPOS.filter(c => !EXTRAS.includes(c[0]) && vale(c));
+  const extras = CAMPOS.filter(c => EXTRAS.includes(c[0]) && c[0] !== 'cor' && c[0] !== 'credito_dias' && temValor(c));
+  const campos = basicos.concat(extras);
+  const valorDe = c => c[0] === 'carencia_dias' && d.prazo_meses ? d.prazo_meses + ' meses' : fmt(c, d[c[0]]);
+  const fontes = listaConf(S.edit && S.edit.confirmado).map(x => rotulo(x.campo) + ' (' + x.fonte + ')');
   const duv = listaConf(falta).map(x => rotulo(x.campo));
-  return 'Preciso conferir os dados de uma oferta de renda fixa no Brasil antes de publicar num app. Hoje é ' + new Date().toLocaleDateString('pt-BR') + '.\n\n' +
-    'Estes são os campos da minha ficha, na ordem, com o que está preenchido hoje:\n' +
-    campos.map((c, k) => (k + 1) + '. ' + rotulo(c[0]) + ': ' + fmt(c, d[c[0]])).join('\n') + '\n\n' +
-    (duv.length ? 'Tenho mais dúvida sobre: ' + duv.join(', ') + '.\n\n' : '') +
-    'Pesquise cada campo nas fontes oficiais (site, central de ajuda ou regulamento da instituição).\n\n' +
+  return 'Já pesquisei esta oferta de renda fixa nas fontes oficiais e preenchi a ficha abaixo. Antes de publicar num app, quero uma segunda validação, campo por campo. Hoje é ' + new Date().toLocaleDateString('pt-BR') + '.\n\n' +
+    'Ficha preenchida (mesma ordem da tela)' + (extras.length ? '; os itens a partir do ' + (basicos.length + 1) + ' ficam em "Mais detalhes"' : '') + ':\n' +
+    campos.map((c, k) => (k + 1) + '. ' + rotulo(c[0]) + ': ' + valorDe(c)).join('\n') + '\n\n' +
+    (fontes.length ? 'Onde eu confirmei: ' + fontes.join('; ') + '.\n\n' : '') +
+    (duv.length ? 'Não consegui confirmar: ' + duv.join(', ') + '. Capriche nesses.\n\n' : '') +
+    'Confira cada campo nas fontes oficiais (site, central de ajuda, FAQ ou regulamento da instituição).\n\n' +
     'Responda SÓ com ' + campos.length + ' linhas, uma por campo, na mesma ordem, com o mesmo número e o mesmo nome, sem texto antes ou depois. Cada linha assim:\n' +
     'N. Nome do campo: VALOR PRA PREENCHER | CONFERE ou CORRIGI ou NÃO SEI | link da fonte\n\n' +
     'Regras:\n' +
     '- VALOR PRA PREENCHER é exatamente o que eu devo digitar no campo, no formato pedido:\n' +
-    campos.map((c, k) => '  ' + (k + 1) + '. ' + rotulo(c[0]) + ': ' + jeito(c)).join('\n') + '\n' +
+    campos.map((c, k) => '  ' + (k + 1) + '. ' + rotulo(c[0]) + ': ' + (c[0] === 'carencia_dias' ? 'número de dias (ex.: 90) ou meses (ex.: 6 meses); 0 se dá pra tirar quando quiser' : jeito(c))).join('\n') + '\n' +
     '- Se o campo não se aplica a essa oferta, escreva (vazio) | CONFERE.\n' +
     '- Se não achar fonte oficial, repita o valor que eu mandei e marque NÃO SEI. Não chute números.';
 }
