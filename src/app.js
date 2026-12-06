@@ -502,8 +502,6 @@ const blocoOndeComprar = o => { const l=o.ondeComprar||[]; if(!l.length) return 
 function cardOferta(o){
   const sim=simBase(), meses=prazoAtual(), st=situacao(o,meses), av=avaliar(o);
   const destaque = S.app.destaque===o.id;
-  let mud='';
-  if(o.status==='mudou' && o.changes && o.changes.length) mud='<p class="mudanca">'+o.changes.map(c=>esc(c.campo)+': '+esc(c.antes)+' → <b>'+esc(c.depois)+'</b>').join('<br>')+'</p>';
   return '<button class="oferta'+(destaque?' destaque':'')+'" data-a="abrir-oferta" data-id="'+o.id+'">'+
     '<div class="of-top">'+logo(o.inst, o.cor)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+(ondeCurto(o)?' · '+esc(ondeCurto(o)):'')+'</small><b>'+esc(o.nome)+'</b></div>'+
     (o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
@@ -513,7 +511,6 @@ function cardOferta(o){
       (depoisVencTxt(o,meses)?'<p class="nota" style="margin-top:-6px">'+(vencData(o)?'Vence em '+vencData(o):'Vence '+mesesTxt(o.prazoMeses||o.lockMeses)+' depois de aplicar')+'. Depois disso, o dinheiro fica na conta '+rendeDepoisTxt(o)+'.</p>':'')+(st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
       : '<div class="rend"><b style="font-size:17px;color:var(--verde)">'+esc(st.frase)+'</b></div><p class="nota" style="margin-top:-6px">'+(st.motivo==='prazo'?esc(quandoResgatePrazo(o)):esc(st.sub))+'</p>')+
     '<div class="facts"><div class="fact"><small>Pra começar</small><b>'+(o.tipo==='tesouro'&&o.minimoData?'~':'')+brl(o.min)+'</b>'+(o.tipo==='tesouro'&&o.minimoData?'<span class="min-nota">1% do título, muda todo dia</span>':'')+'</div><div class="fact"><small>Resgate</small><b>'+(o.lockMeses?'Só no vencimento':carencia(o)>0?(carencia(o)===1?'Do dia útil seguinte em diante':carencia(o)<60?'Após '+carencia(o)+' dias':'Após '+Math.round(carencia(o)/30)+' meses')+caiTxt(o.creditoDias):(/dia(s)? út/i.test(o.pedir||'') ? 'Qualquer dia útil'+(o.creditoDias===0?', cai no mesmo dia':caiTxt(o.creditoDias)) : 'Quando quiser'+caiTxt(o.creditoDias)))+'</b></div></div>'+
-    mud+
     ((av.cabe===null && !S.follows.includes(o.id)) ? '' : '<div class="row" style="justify-content:space-between">'+(av.cabe===null?'<span></span>':av.cabe?(fraseMetaCard(o)?'<span class="fit ok fit-meta">'+fraseMetaCard(o)+'</span>':'<span class="fit ok">✓ Cabe no seu bolso</span>'):(fraseMetaAtencao(o,av)?'<span class="fit atencao fit-meta">'+fraseMetaAtencao(o,av)+'</span>':'<span class="fit atencao">! Vale olhar com calma</span>'))+
     (S.follows.includes(o.id)?'<span class="nota">Seguindo</span>':'')+'</div>')+'</button>';
 }

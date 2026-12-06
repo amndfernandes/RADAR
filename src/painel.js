@@ -252,7 +252,7 @@ async function publicar() {
   let r, oferta;
   if (e.ofertaId) {
     const antiga = S.ofertas.find(o => o.id === e.ofertaId);
-    const mud = Object.entries(COMPARAR).filter(([k]) => !igual(antiga[k], d[k])).map(([k, rot]) => ({ oferta_id: e.ofertaId, campo: rot, antes: fmt(antiga[k]), depois: fmt(d[k]) }));
+    const mud = Object.entries(COMPARAR).filter(([k]) => !igual(antiga[k], d[k])).map(([k, rot]) => ({ oferta_id: e.ofertaId, campo: rot, antes: fmt(antiga[k], k), depois: fmt(d[k], k) }));
     const extra = mud.length ? { status: 'mudou', publicado_em: agora } : {};
     r = await supa.from('ofertas').update({ ...d, ...extra, conferido_em: agora, atualizado_em: agora }).eq('id', e.ofertaId).select().single();
     if (!r.error && mud.length) { await supa.from('ofertas_mudancas').delete().eq('oferta_id', e.ofertaId); await supa.from('ofertas_mudancas').insert(mud); }
@@ -267,7 +267,14 @@ async function publicar() {
   S.edit = null; await carregar(); render();
 }
 const igual = (x, y) => { if ((x ?? '') === '' && (y ?? '') === '') return true; if (typeof x === 'boolean' || typeof y === 'boolean') return !!x === !!y; const nx = Number(x), ny = Number(y); if (!isNaN(nx) && !isNaN(ny) && x !== '' && y !== '') return nx === ny; return String(x ?? '') === String(y ?? ''); };
-const fmt = v => v == null ? '—' : typeof v === 'boolean' ? (v ? 'Sim' : 'Não') : String(v).replace('.', ',');
+const fmt = (v, k) => {
+  if (v == null || v === '') return k === 'limite_valor' ? 'Sem teto' : k === 'aplicacao_max' ? 'Sem máximo' : '—';
+  if (typeof v === 'boolean') return v ? 'Sim' : 'Não';
+  if (k === 'minimo' || k === 'limite_valor' || k === 'aplicacao_max') return 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: Number(v) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  if (k === 'pct' || k === 'pct_depois' || k === 'pct_acima') return String(v).replace('.', ',') + '% do CDI';
+  if (k === 'carencia_dias') return v + ' dias';
+  return String(v).replace('.', ',');
+};
 async function registrarDecisao(situacao, motivo, dados, ofertaId) {
   const base = { situacao, motivo, dados, oferta_id: ofertaId || null, decidido_por: S.usuario.id, decidido_em: new Date().toISOString() };
   if (S.edit?.achadoId) return supa.from('achados').update(base).eq('id', S.edit.achadoId);
