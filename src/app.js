@@ -564,7 +564,7 @@ function telaOferta(){
       '<div><dt>Fonte</dt><dd>'+esc(o.fonteNome||'Página oficial')+'<br><a class="nota" href="'+esc(o.fonte)+'" target="_blank" rel="noopener">'+esc(o.fonte.replace(/^https?:\/\//,''))+'</a></dd></div>'+
       '<div><dt>Conferido em</dt><dd>'+fDataHora(o.conferido)+'</dd></div>'+
     '</dl></div>'+
-    '<div class="stack"><button class="btn btn-claro" data-a="cart-de-oferta" data-id="'+o.id+'">Coloquei dinheiro aqui</button><button class="btn '+(seg?'btn-claro':'btn-pri')+'" data-a="seguir" data-id="'+o.id+'">'+(seg?'Seguindo ✓ (toque pra deixar de seguir)':'Seguir este '+tipoLabel(o).toLowerCase())+'</button>'+
+    '<div class="stack"><button class="btn btn-claro" data-a="cart-de-oferta" data-id="'+o.id+'">Coloquei dinheiro aqui</button><button class="btn '+(seg?'btn-claro':'btn-pri')+'" data-a="seguir" data-id="'+o.id+'">'+(seg?'Seguindo ✓ (toque pra deixar de seguir)':'Seguir este '+tipoLabel(o).toLowerCase().replace(/\b(cdb|rdb|lci|lca)\b/g, x=>x.toUpperCase()))+'</button>'+
     '<button class="btn btn-claro" data-a="alerta-parecido" data-id="'+o.id+'">Criar alerta parecido</button></div>'+
     '<p class="nota">Seguindo, você recebe aviso de qualquer mudança nesta oferta.</p></div>';
 }
