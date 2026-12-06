@@ -449,8 +449,24 @@ function cardProjecaoMeta(p){
   if(p.objetivo==='semmeta' || !(p.metaValor>0) || !p.metaMeses || p.guardaMes==null) return '';
   const ja = p.guardaAgora||0, total = ja + p.guardaMes*p.metaMeses, dif = Math.round((total - p.metaValor)*100)/100;
   const bg = dif<0 ? '#F9D7CB' : dif>0 ? '#E5F5EA' : 'var(--lilas)';
-  const linha = dif<0 ? 'Faltariam '+fmtR(-dif)+' para a meta.' : dif>0 ? 'São '+fmtR(dif)+' a mais que a sua meta.' : 'Esse é o valor da sua meta.';
-  const frase = 'Você teria <b style="white-space:nowrap">'+fmtR(total)+'</b> em '+mesesTxt(p.metaMeses)+' sem incluir rendimentos.';
+  const linha = dif<0 ? 'Faltariam '+fmtR(-dif)+' pra sua meta.' : dif>0 ? 'São '+fmtR(dif)+' a mais que a sua meta.' : 'Esse é o valor da sua meta.';
+  const frase = 'Sem rendimentos, você teria <b style="white-space:nowrap">'+fmtR(total)+'</b> em '+mesesTxt(p.metaMeses)+'.';
+  if(dif<0){
+    // Com rendimento dá? Conta com as ofertas do Radar, respeitando carência/vencimento
+    const da = (o, men, meses) => { const prim = o.lockMeses>0 ? o.lockMeses*30 : carencia(o); return meses*30 >= prim && projetar(o, ja, men, meses).final >= p.metaValor; };
+    const chegam = S.offers.filter(o=>da(o, p.guardaMes, p.metaMeses)).length;
+    let extra, cor;
+    if(chegam){ cor='#E5F5EA'; extra='<p><b>Com rendimento, dá pra chegar.</b> '+(chegam===1?'Uma opção do Radar te leva':chegam+' opções do Radar te levam')+' aos '+fmtR(p.metaValor)+' guardando '+fmtR(p.guardaMes)+' por mês.</p>'; }
+    else {
+      cor='#F9D7CB';
+      const melhor = Math.max(0, ...S.offers.map(o=>{ const prim=o.lockMeses>0?o.lockMeses*30:carencia(o); return p.metaMeses*30>=prim ? projetar(o, ja, p.guardaMes, p.metaMeses).final : 0; }));
+      const precisa = S.offers.map(o=>mensalNecessario(o, p.metaValor, ja, p.metaMeses)).filter(v=>v!=null);
+      let mesesPrec=null; if(p.guardaMes>0) for(let m=p.metaMeses+1;m<=360 && mesesPrec==null;m++) if(S.offers.some(o=>da(o, p.guardaMes, m))) mesesPrec=m;
+      extra='<p>Mesmo com rendimento, '+(melhor>0?'você chegaria a uns <b>'+brl0(melhor)+'</b> na melhor opção do Radar.':'as opções do Radar não chegam lá nesse prazo.')+'</p>'+
+        '<p>Pra bater a meta'+(precisa.length?', dá pra guardar uns <b>'+brl0(Math.min(...precisa))+' por mês</b>':'')+(mesesPrec?(precisa.length?' ou ':', dá pra ')+'aumentar o prazo pra '+mesesTxt(mesesPrec):'')+'.</p>';
+    }
+    return '<div class="proj-meta" data-res="abaixo" style="background:'+cor+';color:var(--tinta);border-radius:14px;padding:12px 13px;font-size:13.5px;line-height:1.45;display:flex;flex-direction:column;gap:4px"><p>'+frase+' '+linha+'</p>'+extra+'</div>';
+  }
   return '<div class="proj-meta" data-res="'+(dif<0?'abaixo':dif>0?'acima':'igual')+'" style="background:'+bg+';color:var(--tinta);border-radius:14px;padding:12px 13px;font-size:13.5px;line-height:1.45;display:flex;flex-direction:column;gap:4px"><p>'+frase+'</p><p>'+linha+'</p>'+'</div>';
 }
 function telaResumo(){
