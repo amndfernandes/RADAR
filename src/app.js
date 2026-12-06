@@ -23,7 +23,7 @@ const quandoSolicitar = o => {
   if(/^qualquer dia e hora$/i.test(t)) return 'A qualquer momento';
   if(/^qualquer dia útil/i.test(t)) return 'Em qualquer dia útil'+t.replace(/^qualquer dia útil/i,'');
   const m=/^depois de (\d+) dias, em (.*)$/i.exec(t); if(m) return 'Após '+m[1]+' dias da aplicação, em '+m[2];
-  return t || (carencia(o)>0 ? 'Após '+carencia(o)+' dias da aplicação' : 'A qualquer momento');
+  return t || (carencia(o)===1 ? 'A partir do dia útil seguinte à aplicação' : carencia(o)>0 ? 'Após '+carencia(o)+' dias da aplicação' : 'A qualquer momento');
 };
 const quandoRecebo = o => {
   const t=(o.creditoTexto||'').trim();
@@ -34,10 +34,10 @@ const quandoRecebo = o => {
 const resgateResumo = o => {
   const cred = o.creditoDias==null ? 'prazo de crédito ainda não confirmado' : o.creditoDias===0 ? null : 'crédito em '+(o.creditoDias===1?'1 dia útil':o.creditoDias+' dias úteis');
   if(o.lockMeses>0) return 'somente no vencimento'+(vencData(o)?', em '+vencData(o):'')+(cred?', com '+cred:'');
-  if(carencia(o)>0) return 'a partir de '+carencia(o)+' dias da aplicação'+(cred?', com '+cred:'');
+  if(carencia(o)>0) return (carencia(o)===1?'a partir do dia útil seguinte à aplicação':'a partir de '+carencia(o)+' dias da aplicação')+(cred?', com '+cred:'');
   return 'liquidez diária'+(cred?(o.creditoDias==null?'; ':', com ')+cred:'');
 };
-const quandoResgatePrazo = o => 'O resgate poderá ser solicitado '+(o.lockMeses>0?(vencData(o)?'no vencimento, em '+vencData(o):'no vencimento'):'após '+carencia(o)+' dias da aplicação')+'.';
+const quandoResgatePrazo = o => 'O resgate poderá ser solicitado '+(o.lockMeses>0?(vencData(o)?'no vencimento, em '+vencData(o):'no vencimento'):(carencia(o)===1?'a partir do dia útil seguinte à aplicação':'após '+carencia(o)+' dias da aplicação'))+'.';
 const simPessoal = () => !!S.conta && (!!ctxMeta() || !!S.simInformado);
 const temFGC = o => /^FGC:/.test(o.protecao||'');
 const conferidoTxt = ms => { const d=brt(ms); return pad2(d.getUTCDate())+'/'+pad2(d.getUTCMonth()+1)+' às '+d.getUTCHours()+'h'+(d.getUTCMinutes()?pad2(d.getUTCMinutes()):''); };
@@ -82,6 +82,7 @@ const precisaSub = o => (semMetaP() && o.id==='fim') ? 'Posso deixar o dinheiro 
 const CREDITO_OPC = [
   {v:0, label:'No mesmo dia'}, {v:1, label:'Até 1 dia útil'}, {v:5, label:'Até 5 dias úteis'}, {v:999, label:'Sem preferência'}
 ];
+const caiTxt = d => d==null ? '' : ', cai '+creditoTxtCurto(d);
 const creditoTxtCurto = d => d==null ? 'não informado' : d===0 ? 'na hora' : d===1 ? 'em 1 dia útil' : 'em '+d+' dias úteis';
 const creditoMaxTxt = v => v===0 ? 'no mesmo dia do pedido' : v===1 ? 'em até 1 dia útil' : v===999 ? 'sem preferência' : 'em até '+v+' dias úteis';
 const TIPOS = [['caixinha','Caixinhas e cofrinhos'],['cdb','CDBs'],['tesouro','Tesouro Direto'],['lci','LCIs e LCAs']];
@@ -89,7 +90,7 @@ const TIPO_CURTO = {caixinha:'Caixinha', cdb:'CDB', tesouro:'Tesouro Direto', lc
 const tipoLabel = o => o.tipoLabel || TIPO_CURTO[o.tipo] || 'Renda fixa';
 const carencia = o => o.carenciaDias!=null ? o.carenciaDias : (o.lockMeses||0)*30;
 const CARENCIA_OPC = [{v:0,label:'A qualquer momento'},{v:90,label:'Em até 3 meses'},{v:365,label:'Em até 1 ano'},{v:99999,label:'Sem preferência'}];
-const carenciaTxt = d => d<=0 ? 'a qualquer momento' : d<60 ? 'depois de '+d+' dias' : d<360 ? 'depois de '+Math.round(d/30)+' meses' : d<=370 ? 'depois de 1 ano' : 'depois de '+Math.round(d/365)+' anos';
+const carenciaTxt = d => d<=0 ? 'a qualquer momento' : d===1 ? 'a partir do dia útil seguinte' : d<60 ? 'depois de '+d+' dias' : d<360 ? 'depois de '+Math.round(d/30)+' meses' : d<=370 ? 'depois de 1 ano' : 'depois de '+Math.round(d/365)+' anos';
 const PRAZO_OPC = [['d1','Até 1 dia útil'],['d5','Até 5 dias úteis'],['m3','Em até 3 meses'],['y1','Em até 1 ano'],['any','Sem preferência']];
 const prazoMaxTxt = v => ({d1:'em até 1 dia útil',d5:'em até 5 dias úteis',m3:'em até 3 meses',y1:'em até 1 ano'})[v] || 'sem preferência';
 const tempoTotal = o => o.creditoDias==null ? Infinity : carencia(o) + o.creditoDias;
@@ -188,7 +189,7 @@ function fraseMetaAtencao(o, av){
   const f=fraseMetaCard(o); if(!f) return '';
   const atencoes=av.itens.filter(x=>x.t==='at'); if(atencoes.length!==1 || !/^Resgate/.test(atencoes[0].txt)) return '';
   const porem = o.lockMeses>0 ? 'o dinheiro fica preso no CDB '+(vencData(o)?'até '+vencData(o):'por '+mesesTxt(o.prazoMeses||o.lockMeses)+' depois de aplicar')+' e depois volta pra sua conta, '+rendeDepoisTxt(o)
-    : carencia(o)>0 ? 'o dinheiro fica preso nos primeiros '+carencia(o)+' dias'
+    : carencia(o)===1 ? 'o dinheiro só pode ser resgatado a partir do dia útil seguinte' : carencia(o)>0 ? 'o dinheiro fica preso nos primeiros '+carencia(o)+' dias'
     : 'o dinheiro demora '+(o.creditoDias===1?'1 dia útil':o.creditoDias+' dias úteis')+' pra cair na conta';
   return f.replace(/\.$/,'')+', mas '+porem+'.';
 }
@@ -481,7 +482,7 @@ function cardOferta(o){
       '<div class="saldo-linha"><span>Saldo líquido estimado ao fim de&nbsp;'+mesesTxt(meses).replace(' ','&nbsp;')+'</span>'+(simPessoal()?'<b>'+brl(st.pj.final)+'</b>':'<span class="link-sim" data-a="simular-meus" role="button" tabindex="0">Simular com meus valores</span>')+'</div>'+
       (depoisVencTxt(o,meses)?'<p class="nota" style="margin-top:-6px">'+(vencData(o)?'Vence em '+vencData(o):'Vence '+mesesTxt(o.prazoMeses||o.lockMeses)+' depois de aplicar')+'. Depois disso, o dinheiro fica na conta '+rendeDepoisTxt(o)+'.</p>':'')+(st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
       : '<div class="rend"><b style="font-size:17px;color:var(--verde)">'+esc(st.frase)+'</b></div><p class="nota" style="margin-top:-6px">'+(st.motivo==='prazo'?esc(quandoResgatePrazo(o)):esc(st.sub))+'</p>')+
-    '<div class="facts"><div class="fact"><small>Pra começar</small><b>'+(o.tipo==='tesouro'&&o.minimoData?'~':'')+brl(o.min)+'</b>'+(o.tipo==='tesouro'&&o.minimoData?'<span class="min-nota">1% do título, muda todo dia</span>':'')+'</div><div class="fact"><small>Resgate</small><b>'+(o.lockMeses?'Só no vencimento':carencia(o)>0?'Após '+Math.round(carencia(o)/30)+' meses, cai '+esc(creditoTxtCurto(o.creditoDias)):(/dia(s)? út/i.test(o.pedir||'') ? 'Qualquer dia útil, cai '+(o.creditoDias===0?'no mesmo dia':esc(creditoTxtCurto(o.creditoDias))) : 'Quando quiser, cai '+esc(creditoTxtCurto(o.creditoDias))))+'</b></div></div>'+
+    '<div class="facts"><div class="fact"><small>Pra começar</small><b>'+(o.tipo==='tesouro'&&o.minimoData?'~':'')+brl(o.min)+'</b>'+(o.tipo==='tesouro'&&o.minimoData?'<span class="min-nota">1% do título, muda todo dia</span>':'')+'</div><div class="fact"><small>Resgate</small><b>'+(o.lockMeses?'Só no vencimento':carencia(o)>0?(carencia(o)===1?'Do dia útil seguinte em diante':carencia(o)<60?'Após '+carencia(o)+' dias':'Após '+Math.round(carencia(o)/30)+' meses')+caiTxt(o.creditoDias):(/dia(s)? út/i.test(o.pedir||'') ? 'Qualquer dia útil'+(o.creditoDias===0?', cai no mesmo dia':caiTxt(o.creditoDias)) : 'Quando quiser'+caiTxt(o.creditoDias)))+'</b></div></div>'+
     mud+
     ((av.cabe===null && !S.follows.includes(o.id)) ? '' : '<div class="row" style="justify-content:space-between">'+(av.cabe===null?'<span></span>':av.cabe?(fraseMetaCard(o)?'<span class="fit ok fit-meta">'+fraseMetaCard(o)+'</span>':'<span class="fit ok">✓ Cabe no seu bolso</span>'):(fraseMetaAtencao(o,av)?'<span class="fit atencao fit-meta">'+fraseMetaAtencao(o,av)+'</span>':'<span class="fit atencao">! Vale olhar com calma</span>'))+
     (S.follows.includes(o.id)?'<span class="nota">Seguindo</span>':'')+'</div>')+'</button>';
