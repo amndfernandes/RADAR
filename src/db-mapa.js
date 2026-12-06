@@ -7,7 +7,7 @@ const dataBR = d => { const [a, m, dia] = d.split('-'); return dia + '/' + m + '
 export function diasDoTexto(t) {
   t = String(t || '').toLowerCase();
   if (!t) return null;
-  if (/na hora|imediat|mesmo dia|d\+0|no dia do/.test(t)) return 0;
+  if (/na hora|imediat|mesmo dia|d\+0|no dia do|caem? sozinh|automaticamente|no vencimento/.test(t)) return 0;
   let m = /d\+(\d+)/.exec(t) || /(\d+)\s*dias?\s*(?:úteis|útil|uteis|util)/.exec(t);
   if (m) return Number(m[1]);
   const ext = { um: 1, uma: 1, dois: 2, duas: 2, 'três': 3, tres: 3, quatro: 4, cinco: 5 };

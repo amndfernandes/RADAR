@@ -231,7 +231,7 @@ function validar(d) {
 async function publicar() {
   const e = S.edit, d = lerFicha(); e.dados = d;
   const err = validar(d); if (err) { S.erro = err; render(); return; }
-  if (d.credito_dias == null && !confirm('O prazo de crédito está vazio. O app vai mostrar “Prazo ainda não confirmado”. Publicar mesmo assim?')) return;
+  if (!d.credito_texto && d.credito_dias == null && !confirm('O campo “Como cai na conta” está vazio. O app vai mostrar “Prazo ainda não confirmado”. Publicar mesmo assim?')) return;
   S.ocupado = true; render();
   const agora = new Date().toISOString();
   let r, oferta;
