@@ -11,6 +11,12 @@ export const CORES_BANCOS = {
   'banco do brasil': '#FCE80A', 'bb': '#FCE80A',
   'caixa': '#005CA9', 'caixa econômica federal': '#005CA9',
   'bradesco': '#CC092F', 'santander': '#EC0000',
+  'banco bmg': '#FF6B00', 'bmg': '#FF6B00',
+  'infinitepay': '#D2FA52', 'infinite pay': '#D2FA52',
+  'sofisa': '#00A19A', 'sofisa direto': '#00A19A', 'agibank': '#0055A5', 'banco pan': '#00AEEF', 'pan': '#00AEEF',
+  'nomad': '#FFD100', 'banco original': '#00A651', 'original': '#00A651', 'daycoval': '#1F3A93', 'mercantil': '#E30613',
+  'recargapay': '#2E5BFF', 'ame': '#E6007E', 'ame digital': '#E6007E', 'banrisul': '#004A8F', 'sicoob': '#003641', 'sicredi': '#3FA535',
+  'iti': '#FF5B00', 'next': '#00FF5F', 'stone': '#00A868', 'cora': '#FE3E6D',
   '99pay': '#FFDD00', 'xp': '#000000', 'btg pactual': '#0D2240', 'neon': '#00A5F0', 'will bank': '#FFD400',
 };
 export const corDoBanco = nome => CORES_BANCOS[String(nome || '').trim().toLowerCase()] || null;
