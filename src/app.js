@@ -573,6 +573,7 @@ function telaOferta(){
       '<div><dt>Instituição</dt><dd>'+esc(o.inst)+'</dd></div>'+
       '<div><dt>Aporte mínimo</dt><dd>'+brl(o.min)+(o.tipo==='tesouro'&&o.minimoData?'<span class="min-nota">1% do título no dia '+o.minimoData.split("-").reverse().slice(0,2).join("/")+'. Muda todo dia: confira no <a href="https://www.tesourodireto.com.br/titulos/precos-e-taxas.htm" target="_blank" rel="noopener">site do Tesouro</a>.</span>':'')+'</dd></div>'+
       '<div><dt>Taxa e indexador</dt><dd>'+esc(taxa)+' · '+esc(o.indexador)+'</dd></div>'+
+      (o.tipo==='caixinha'?'<div><dt>Fim de semana</dt><dd>'+(o.rendeFds?'Rende todo dia, inclusive fim de semana e feriado':'Rende só em dias úteis')+'</dd></div>':'')+
       '<div><dt>Condições da taxa</dt><dd>'+esc(o.condicoes)+'</dd></div>'+
       '<div><dt>Validade da oferta</dt><dd>'+esc(o.validade)+'</dd></div>'+
       '<div><dt>Proteção</dt><dd>'+esc(o.protecao)+'</dd></div>'+

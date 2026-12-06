@@ -86,3 +86,13 @@ test('vencimento em meses: mesma data do mês, ou último dia', () => {
   assert.equal(somaMeses('2026-01-31', 1), '2026-02-28');
   assert.equal(somaMeses('2026-12-06', 12), '2027-12-06');
 });
+
+test('rende no fim de semana (99Pay): sábado aparece no domingo', () => {
+  const ref = { cdi: 14.9 };
+  const p = Object.assign(taxaEfetiva({ base: 'CDI', pct: 110, rendeFds: true }, null), { valor: 1000, aplicadoEm: '2026-12-01' });
+  const sab = estimar(p, ref, '2026-12-06'); // até sábado (dias 1/2 + 2,3,4,5)
+  const dom = estimar(p, ref, '2026-12-07');
+  assert.ok(dom.rendeu > sab.rendeu, 'domingo rende');
+  const util = estimar(Object.assign({}, p, { rendeFds: false }), ref, '2026-12-07');
+  assert.ok(dom.rendeu > util.rendeu);
+});

@@ -19,7 +19,7 @@ export const temCondicao = o => !!o && o.pctDepois != null && !o.promoMeses && N
  * conta com a taxa sem a condição (pctDepois), sem teto. Melhor errar pra menos.
  */
 export function taxaEfetiva(o, cumpre) {
-  const base = { inicioDias: o.inicioDias ?? null, base: o.base, pct: o.pct, taxaFixa: o.taxaFixa, promoMeses: o.promoMeses, pctDepois: o.pctDepois, limite: o.limite, pctAcima: o.pctAcima, isentoIR: !!o.isentoIR };
+  const base = { inicioDias: o.inicioDias ?? null, rendeFds: !!o.rendeFds, base: o.base, pct: o.pct, taxaFixa: o.taxaFixa, promoMeses: o.promoMeses, pctDepois: o.pctDepois, limite: o.limite, pctAcima: o.pctAcima, isentoIR: !!o.isentoIR };
   if (temCondicao(o) && cumpre !== true) return Object.assign(base, { pct: o.pctDepois, limite: null, pctAcima: null, semCondicao: true });
   return base;
 }
@@ -32,7 +32,7 @@ function taxaAnual(p, pctUsado, ref) {
   return ref.cdi * pctUsado / 100;
 }
 function pctNoMes(p, m) { return (p.promoMeses && m >= p.promoMeses && p.pctDepois != null) ? p.pctDepois : (p.pct ?? 100); }
-const fatorDia = a => Math.pow(1 + a / 100, 1 / 252) - 1;
+const fatorDia = (a, corrido) => Math.pow(1 + a / 100, 1 / (corrido ? 365 : 252)) - 1;
 
 /**
  * p: { base, pct, taxaFixa, promoMeses, pctDepois, limite, pctAcima, isentoIR, vencimento, valor, aplicadoEm }
@@ -40,6 +40,8 @@ const fatorDia = a => Math.pow(1 + a / 100, 1 / 252) - 1;
  * Rende em dias úteis. O rendimento de cada dia só aparece de madrugada do dia seguinte (é assim no Mercado Pago),
  * então hoje ainda não conta. O dia do depósito conta pela metade: o banco paga só a parte do dia em que o dinheiro
  * já estava lá, e o Radar não sabe a hora. Para no vencimento.
+ * rendeFds: o banco paga todo dia corrido, fim de semana e feriado também (ex.: 99Pay). Aí cada dia rende 1/365 do ano
+ * e o rendimento de sábado aparece no domingo.
  * inicioDias = 1: o banco só começa a render no dia útil seguinte ao depósito (ex.: PicPay), sem meio dia.
  * Correção manual: se a pessoa disse que o banco mostrava saldoCorrigido no dia corrigidoEm (de manhã, já com o
  * rendimento até a véspera), a conta recomeça desse valor, contando dia inteiro a partir de corrigidoEm.
@@ -59,14 +61,16 @@ export function estimar(p, ref, hoje) {
   let saldos = partes.map(([v]) => v), diasUteis = 0;
   // Vencimento: o dia do vencimento não rende mais. Sem vencimento: conta até ontem.
   for (let d = inicioConta; d < fim; d = new Date(d.getTime() + DIA)) {
-    if (!ehUtil(d)) continue;
-    // O rendimento de um dia útil só cai no próximo dia útil: o de sexta aparece na segunda, não no sábado
-    if (proxUtil(d) > fimHoje) continue;
+    if (!p.rendeFds) {
+      if (!ehUtil(d)) continue;
+      // O rendimento de um dia útil só cai no próximo dia útil: o de sexta aparece na segunda, não no sábado
+      if (proxUtil(d) > fimHoje) continue;
+    }
     const noDeposito = !corr && d.getTime() === ini.getTime();
     if (noDeposito && p.inicioDias === 1) continue;
     const peso = noDeposito ? 0.5 : 1;
     const m = Math.floor((d - ini) / DIA / 30.44);
-    saldos = saldos.map((s, i) => s * Math.pow(1 + fatorDia(taxaAnual(p, pctParte(partes[i][1], m), ref)), peso));
+    saldos = saldos.map((s, i) => s * Math.pow(1 + fatorDia(taxaAnual(p, pctParte(partes[i][1], m), ref), p.rendeFds), peso));
     diasUteis += peso;
   }
   const saldo = saldos.reduce((a, b) => a + b, 0);
@@ -74,7 +78,7 @@ export function estimar(p, ref, hoje) {
   const diasCorridos = Math.max(0, Math.round((fim - ini) / DIA));
   const venceu = !!(venc && venc <= fimHoje);
   const mHoje = Math.floor((fimHoje - ini) / DIA / 30.44);
-  const porDia = venceu ? 0 : saldos.reduce((a, s, i) => a + s * fatorDia(taxaAnual(p, pctParte(partes[i][1], mHoje), ref)), 0);
+  const porDia = venceu ? 0 : saldos.reduce((a, s, i) => a + s * fatorDia(taxaAnual(p, pctParte(partes[i][1], mHoje), ref), p.rendeFds), 0);
   // Se tirar hoje: primeiro sai o IOF (só nos primeiros 29 dias), depois o IR sobre o que sobrou do rendimento
   const iof = Math.max(0, rendeu) * aliqIOF(diasCorridos);
   const ir = p.isentoIR ? 0 : Math.max(0, rendeu - iof) * aliqIR(diasCorridos);

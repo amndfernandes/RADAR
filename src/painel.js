@@ -25,6 +25,7 @@ const CAMPOS = [
   ['pct_acima', 'O que passar do teto rende quanto (% do CDI; vazio = 100)', 'num'],
   ['rende_depois', 'Depois do vencimento: quanto rende o saldo da conta (% do CDI; 0 = não rende; vazio = 100)', 'num'],
   ['isento_ir', 'Isento de IR (LCI/LCA)', 'bool'],
+  ['rende_fds', 'Rende também no fim de semana e feriado (ex.: 99Pay)', 'bool'],
   ['carencia_dias', 'Prazo ou carência (em dias, ex.: 90, ou meses, ex.: 6 meses)', 'int'],
   ['so_no_vencimento', 'Resgate só no vencimento', 'bool'],
   ['vencimento', 'Vencimento (só se for data fixa)', 'date'],
@@ -48,6 +49,7 @@ const MOSTRA = {
   vencimento: d => d.tipo !== 'caixinha',
   carencia_dias: d => d.tipo !== 'caixinha',
   onde_comprar: d => d.tipo === 'tesouro',
+  rende_fds: d => d.tipo === 'caixinha',
 };
 const OBRIG = ['instituicao', 'nome', 'tipo', 'minimo', 'indexador', 'pct', 'fonte_url'];
 const COMPARAR = { minimo: 'Aporte mínimo', pct: '% do indexador', taxa_fixa: 'Taxa fixa', pct_depois: '% depois da promoção', promo_meses: 'Meses de promoção', limite_valor: 'Teto do rendimento', pct_acima: '% acima do teto', carencia_dias: 'Carência (dias)', credito_dias: 'Prazo de crédito', vencimento: 'Vencimento', isento_ir: 'Isenção de IR', so_no_vencimento: 'Só no vencimento', onde_comprar: 'Onde comprar' };
