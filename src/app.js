@@ -418,7 +418,7 @@ function telaOnboarding(){
       '<h2 class="pergunta">Em quanto tempo quer chegar nos '+brl0(p.metaValor)+'?</h2>'+
       '<div class="chips">'+opts.map(m=>'<button class="chip" aria-pressed="'+(p.metaMeses===m)+'" data-a="set-prazo-meta" data-v="'+m+'">'+mesesTxt(m)+'</button>').join('')+'</div>'+
       '<div class="campo"><label for="i-prazo">Outro prazo</label><div class="money" style="max-width:200px"><input id="i-prazo" inputmode="numeric" autocomplete="off" data-bind="profile.metaMeses" data-num="1" value="'+(p.metaMeses && !opts.includes(p.metaMeses)?p.metaMeses:'')+'" placeholder="Ex.: 5"><span>meses</span></div></div>'+
-      (porMes?'<p class="dica">Sem contar o rendimento, dá uns <b>'+porMes+' por mês</b>. Com o rendimento, dá pra guardar um pouco menos.</p>':'<p class="ajuda">Não precisa ser exato. Dá pra mudar depois.</p>'),
+      (porMes?'<p class="dica">Sem contar o rendimento, dá aproximadamente <b>'+porMes+' por mês</b>. Com o rendimento, dá pra guardar um pouco menos.</p>':'<p class="ajuda">Não precisa ser exato. Dá pra mudar depois.</p>'),
       cont());
   }
   if(st===2){
@@ -462,8 +462,8 @@ function cardProjecaoMeta(p){
       const melhor = Math.max(0, ...S.offers.map(o=>{ const prim=o.lockMeses>0?o.lockMeses*30:carencia(o); return p.metaMeses*30>=prim ? projetar(o, ja, p.guardaMes, p.metaMeses).final : 0; }));
       const precisa = S.offers.map(o=>mensalNecessario(o, p.metaValor, ja, p.metaMeses)).filter(v=>v!=null);
       let mesesPrec=null; if(p.guardaMes>0) for(let m=p.metaMeses+1;m<=360 && mesesPrec==null;m++) if(S.offers.some(o=>da(o, p.guardaMes, m))) mesesPrec=m;
-      extra='<p>Mesmo com rendimento, '+(melhor>0?'você chegaria a uns <b>'+brl0(melhor)+'</b> na melhor opção do Radar.':'as opções do Radar não chegam lá nesse prazo.')+'</p>'+
-        '<p>Pra bater a meta'+(precisa.length?', dá pra guardar uns <b>'+brl0(Math.min(...precisa))+' por mês</b>':'')+(mesesPrec?(precisa.length?' ou ':', dá pra ')+'aumentar o prazo pra '+mesesTxt(mesesPrec):'')+'.</p>';
+      extra='<p>Mesmo com rendimento, '+(melhor>0?'você chegaria a aproximadamente <b>'+brl0(melhor)+'</b> na melhor opção do Radar.':'as opções do Radar não chegam lá nesse prazo.')+'</p>'+
+        '<p>Pra bater a meta'+(precisa.length?', dá pra guardar cerca de <b>'+brl0(Math.min(...precisa))+' por mês</b>':'')+(mesesPrec?(precisa.length?' ou ':', dá pra ')+'aumentar o prazo pra '+mesesTxt(mesesPrec):'')+'.</p>';
     }
     return '<div class="proj-meta" data-res="abaixo" style="background:'+cor+';color:var(--tinta);border-radius:14px;padding:12px 13px;font-size:13.5px;line-height:1.45;display:flex;flex-direction:column;gap:4px"><p>'+frase+' '+linha+'</p>'+extra+'</div>';
   }
