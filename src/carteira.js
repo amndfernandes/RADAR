@@ -71,6 +71,7 @@ export function estimar(p, ref, hoje) {
   const partes = lim != null ? [[lim, false], [base - lim, true]] : [[base, false]];
   const pctParte = (acima, m) => acima ? (p.pctAcima ?? 100) : pctNoMes(p, m);
   let saldos = partes.map(([v]) => v), diasUteis = 0;
+  const extrato = []; // [{data, v}]: quanto rendeu em cada dia, na data em que o banco mostra
   // Vencimento: o dia do vencimento não rende mais. Sem vencimento: conta até ontem.
   for (let d = inicioConta; d < fim; d = new Date(d.getTime() + DIA)) {
     if (!p.rendeFds) {
@@ -83,7 +84,10 @@ export function estimar(p, ref, hoje) {
     if (noDeposito && p.inicioDias === 1) continue;
     const peso = noDeposito && p.inicioDias !== 0 ? 0.5 : 1;
     const m = Math.floor((d - ini) / DIA / 30.44);
+    const antes = saldos.reduce((a, b) => a + b, 0);
     saldos = saldos.map((s, i) => s * Math.pow(1 + fatorDiaP(p, pctParte(partes[i][1], m), ref, p.rendeFds), peso));
+    const mostra = p.inicioDias === 0 ? d : p.rendeFds ? new Date(d.getTime() + DIA) : proxUtil(d);
+    extrato.push({ data: mostra.toISOString().slice(0, 10), v: saldos.reduce((a, b) => a + b, 0) - antes });
     diasUteis += peso;
   }
   const saldo = saldos.reduce((a, b) => a + b, 0);
@@ -95,5 +99,5 @@ export function estimar(p, ref, hoje) {
   // Se tirar hoje: primeiro sai o IOF (só nos primeiros 29 dias), depois o IR sobre o que sobrou do rendimento
   const iof = Math.max(0, rendeu) * aliqIOF(diasCorridos);
   const ir = p.isentoIR ? 0 : Math.max(0, rendeu - iof) * aliqIR(diasCorridos);
-  return { saldo, rendeu, porDia, iof, ir, liquido: saldo - iof - ir, rendeuLiquido: rendeu - iof - ir, diasUteis, diasCorridos, venceu, acimaDoLimite: lim != null ? base - lim : 0 };
+  return { extrato, saldo, rendeu, porDia, iof, ir, liquido: saldo - iof - ir, rendeuLiquido: rendeu - iof - ir, diasUteis, diasCorridos, venceu, acimaDoLimite: lim != null ? base - lim : 0 };
 }
