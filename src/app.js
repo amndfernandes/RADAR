@@ -516,7 +516,15 @@ const blocoOndeComprar = o => { const l=o.ondeComprar||[]; if(!l.length) return 
     return '<li><span class="onde-cor" style="background:'+c+'"></span><span><b>'+esc(x.banco)+'</b>'+(x.obs?'<br><small>'+esc(x.obs)+'</small>':'')+'</span></li>'; }).join('')+'</ul>'+
     '<p class="nota">O título e o rendimento são os mesmos em qualquer banco, e o dinheiro fica no seu CPF, registrado na B3. A B3 cobra 0,20% ao ano'+(isento?' só sobre o que passar de R$ 10 mil.':'.')+'</p></div>'; };
 // Teto que vale mostrar no card (antes só aparecia no detalhe)
-const tetoTxt = o => o.maximo>0 ? 'Aceita no máximo '+brl0(o.maximo)+' por pessoa.' : o.limite>0 ? 'Rende '+fNum(o.pct)+'% do CDI até '+brl0(o.limite)+'; o que passar rende '+fNum(o.pctAcima??100)+'%.' : '';
+const taxaCardTxt = o => {
+  const t = o.base==='CDI' || !o.base ? fNum(o.pct)+'% do CDI' : taxaAplTxt(o);
+  const ate = (String(o.validade||'').match(/\d{2}\/\d{2}\/\d{4}/)||[])[0];
+  const teto = o.limite>0 ? brl0(o.limite) : '';
+  if(o.promoMeses && o.base==='CDI') return 'Rende '+t+(ate?' até '+ate:' nos primeiros '+mesesTxt(o.promoMeses))+(teto?' (até '+teto+')':'')+'; depois, '+fNum(o.pctDepois??100)+'%.';
+  if(teto) return 'Rende '+t+' até '+teto+'; o que passar rende '+fNum(o.pctAcima??100)+'%.';
+  return 'Rende '+t+'.';
+};
+const tetoTxt = o => taxaCardTxt(o)+(o.maximo>0 ? ' Aceita no máximo '+brl0(o.maximo)+' por pessoa.' : '');
 // O aviso amarelo da meta já fala do vencimento? Então não repete embaixo do saldo
 const vencNoAviso = (o, av) => o.lockMeses>0 && av && av.cabe===false && !!fraseMetaAtencao(o, av);
 function cardOferta(o){
@@ -527,7 +535,7 @@ function cardOferta(o){
     (o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
     (st.ok ? '<div class="rend2"><span>Rendimento líquido estimado em '+mesesTxt(meses)+'</span><b>+'+brl(st.pj.rend)+'</b></div>'+
       '<div class="saldo-linha"><span>Saldo líquido estimado ao fim de&nbsp;'+mesesTxt(meses).replace(' ','&nbsp;')+'</span>'+(simPessoal()?'<b>'+brl(st.pj.final)+'</b>':'<span class="link-sim" data-a="simular-meus" role="button" tabindex="0">Simular com meus valores</span>')+'</div>'+
-      (st.pj.fora>0?'<p class="nota" style="margin-top:-6px">Aceita no máximo '+brl0(o.maximo)+' por pessoa. A conta usa só esse valor; os outros '+brl0(st.pj.fora)+' ficam de fora.</p>':(tetoTxt(o)?'<p class="nota" style="margin-top:-6px">'+tetoTxt(o)+'</p>':''))+
+      (st.pj.fora>0?'<p class="nota" style="margin-top:-6px">'+taxaCardTxt(o)+' Aceita no máximo '+brl0(o.maximo)+' por pessoa. A conta usa só esse valor; os outros '+brl0(st.pj.fora)+' ficam de fora.</p>':(tetoTxt(o)?'<p class="nota" style="margin-top:-6px">'+tetoTxt(o)+'</p>':''))+
       (depoisVencTxt(o,meses) && !vencNoAviso(o,av)?'<p class="nota" style="margin-top:-6px">'+(vencData(o)?'Vence em '+vencData(o):'Vence '+mesesTxt(o.prazoMeses||o.lockMeses)+' depois de aplicar')+'. Depois disso, o dinheiro fica na conta '+rendeDepoisTxt(o)+'.</p>':'')+(st.inicio>0?'<p class="nota" style="margin-top:-6px">Começa a render no '+mesOrdinal(st.inicio)+', quando você juntar os '+brl0(o.min)+' do mínimo.</p>':'')
       : '<div class="rend"><b style="font-size:17px;color:var(--verde)">'+esc(st.frase)+'</b></div><p class="nota" style="margin-top:-6px">'+(st.motivo==='prazo'?esc(quandoResgatePrazo(o)):esc(st.sub))+'</p>')+
     '<div class="facts"><div class="fact"><small>Pra começar</small><b>'+(o.tipo==='tesouro'&&o.minimoData?'~':'')+brl(o.min)+'</b>'+(o.tipo==='tesouro'&&o.minimoData?'<span class="min-nota">1% do título, muda todo dia</span>':'')+'</div><div class="fact"><small>Resgate</small><b>'+(o.lockMeses?'Só no vencimento':carencia(o)>0?(carencia(o)===1?'Do dia útil seguinte em diante':carencia(o)<60?'Após '+carencia(o)+' dias':'Após '+Math.round(carencia(o)/30)+' meses')+caiTxt(o.creditoDias):(/dia(s)? út/i.test(o.pedir||'') ? 'Qualquer dia útil'+(o.creditoDias===0?', cai no mesmo dia':caiTxt(o.creditoDias)) : 'Quando quiser'+caiTxt(o.creditoDias)))+'</b></div></div>'+
