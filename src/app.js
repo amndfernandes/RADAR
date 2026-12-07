@@ -806,11 +806,13 @@ function corrigirSaldo(){
   const v=S.app.cartCorrigirValor, g=calcCarteira().gs.find(x=>x.k===S.app.cartCorrigir);
   if(!g) { S.app.cartCorrigir=null; return; }
   if(!(v>0)) return void (S.app.erro='Coloque o valor que aparece no banco.');
-  const hoje=hojeISO();
-  g.itens.forEach(({a,e})=>{
+  const hoje=hojeISO(); let resto=Math.round(v*100);
+  // divide em centavos e joga a sobra do arredondamento no último, pra soma bater exatamente com o banco
+  g.itens.forEach(({a,e},i)=>{
     const parte = g.saldo>0 ? e.saldo/g.saldo : 1/g.itens.length;
     const ap=S.carteira.find(x=>x.id===a.id); if(!ap) return;
-    ap.saldoCorrigido=Math.round(v*parte*100)/100; ap.corrigidoEm=hoje; db.salvarAplicacao(ap);
+    const c = i===g.itens.length-1 ? resto : Math.round(v*parte*100); resto-=c;
+    ap.saldoCorrigido=c/100; ap.corrigidoEm=hoje; db.salvarAplicacao(ap);
   });
   S.app.cartCorrigir=null; S.app.cartCorrigirValor=null; S.app.erro=''; toast('Pronto, corrigi o saldo.');
 }
