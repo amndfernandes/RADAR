@@ -677,7 +677,7 @@ function draftDeOferta(o){
 }
 function draftDeAplicacao(a){
   const o=a.ofertaId && S.offers.find(x=>x.id===a.ofertaId);
-  return Object.assign({}, a, {escolha:o?o.id:'outro', outro:!o, taxa: a.base==='CDI' ? a.pct : a.taxaFixa, vencimento:a.vencimento||'', ir:a.isentoIR?'nao':'sim', cumpre:a.cumpreCondicao===true?'sim':a.cumpreCondicao===false?'nao':''});
+  return Object.assign({}, a, a.valor<0?{tira:true, valor:-a.valor}:{}, {escolha:o?o.id:'outro', outro:!o, taxa: a.base==='CDI' ? a.pct : a.taxaFixa, vencimento:a.vencimento||'', ir:a.isentoIR?'nao':'sim', cumpre:a.cumpreCondicao===true?'sim':a.cumpreCondicao===false?'nao':''});
 }
 // Cofrinho ligado a uma oferta do Radar usa a taxa de hoje; CDB e Tesouro ficam com a taxa anotada (contratada)
 function taxaDaAplicacao(a){
@@ -720,12 +720,12 @@ function extratoGrupo(g){
   g.itens.forEach(({e})=>(e.extrato||[]).forEach(x=>dias.set(x.data,(dias.get(x.data)||0)+x.v)));
   const linhas=[...dias.entries()].map(([data,v])=>({data,v,tipo:'r'})).concat(g.itens.map(({a})=>({data:a.aplicadoEm, v:a.valor, tipo:'d'})))
     // Saldo corrigido: o que rendeu antes da correção entra numa linha só (o Radar não sabe dia a dia)
-    .concat(g.itens.filter(({a})=>a.saldoCorrigido!=null && a.corrigidoEm).map(({a})=>({data:a.corrigidoEm, v:a.saldoCorrigido-a.valor, tipo:'c'})));
+    .concat([...g.itens.filter(({a})=>a.saldoCorrigido!=null && a.corrigidoEm).reduce((m,{a})=>m.set(a.corrigidoEm,(m.get(a.corrigidoEm)||0)+a.saldoCorrigido-a.valor),new Map()).entries()].map(([data,v])=>({data, v, tipo:'c'})));
   linhas.sort((x,y)=>x.data<y.data?1:x.data>y.data?-1:(x.tipo==='d'?1:-1));
   const sem=['dom','seg','ter','qua','qui','sex','sáb'];
   const dl=iso=>sem[new Date(iso+'T12:00:00Z').getUTCDay()]+', '+iso.slice(8,10)+'/'+iso.slice(5,7);
   return '<div class="extrato"><div class="row" style="justify-content:space-between"><b style="font-size:14px">Extrato estimado</b><button class="btn-txt" data-a="cart-extrato" data-id="">Fechar</button></div>'+
-    linhas.slice(0,120).map(l=>'<div class="ext-linha'+(l.tipo==='d'?' dep':'')+'"><span>'+dl(l.data)+(l.tipo==='d'?' · você colocou':l.tipo==='c'?' · rendeu até aqui (saldo que você corrigiu)':'')+'</span><b>'+(l.tipo==='d'?brl(l.v):(l.v<0?'':'+')+brl(l.v))+'</b></div>').join('')+
+    linhas.slice(0,120).map(l=>'<div class="ext-linha'+(l.tipo==='d'?' dep':'')+'"><span>'+dl(l.data)+(l.tipo==='d'?(l.v<0?' · você tirou':' · você colocou'):l.tipo==='c'?' · rendeu até aqui (saldo que você corrigiu)':'')+'</span><b>'+(l.tipo==='d'?(l.v<0?'−'+brl(-l.v):brl(l.v)):(l.v<0?'':'+')+brl(l.v))+'</b></div>').join('')+
     '<p class="nota">'+(g.liq?'Valores líquidos, já sem IOF e IR, como o app do banco mostra.':'Valores brutos, antes de IOF e IR.')+' Sábado, domingo e feriado não rendem'+(g.p.rendeFds?', exceto aqui, que rende todo dia':'')+'.</p></div>';
 }
 function cardGrupoCart(g){
@@ -743,13 +743,19 @@ function cardGrupoCart(g){
     (S.app.cartCorrigir===g.k
       ? '<div class="confirma"><label for="c-corr"><b>Quanto aparece hoje no app do banco?</b></label>'+moneyInput('c-corr','app.cartCorrigirValor',S.app.cartCorrigirValor,'0')+'<p class="nota">Coloque o saldo desse lugar no banco. O Radar ajusta e continua a conta a partir dele.</p>'+(S.app.erro?'<p class="erro-msg">'+esc(S.app.erro)+'</p>':'')+'<div class="row"><button class="btn btn-pri btn-sm" data-a="cart-corr-salvar">Salvar</button><button class="btn btn-claro btn-sm" data-a="cart-corr-cancelar">Cancelar</button></div></div>'
       : '<button class="btn-txt" style="align-self:flex-start" data-a="cart-corrigir" data-id="'+esc(g.k)+'">O banco mostra outro valor? Corrigir</button>')+
-    '<div class="cart-lista">'+g.itens.map(({a,e})=>'<div class="cart-linha"><span>'+brl(a.valor)+' em '+dBR(a.aplicadoEm)+(a.vencimento?' · vence '+dBR(a.vencimento):'')+(a.metaId&&S.metas.find(x=>x.id===a.metaId)?' · pra '+esc(S.metas.find(x=>x.id===a.metaId).nome):'')+'</span><button class="btn-txt" data-a="cart-editar" data-id="'+a.id+'">Editar</button></div>').join('')+'</div>'+
-    '<button class="btn-txt" style="align-self:flex-start" data-a="cart-mais" data-id="'+g.itens[0].a.id+'">+ Coloquei mais aqui</button>'+
+    '<div class="cart-lista">'+g.itens.map(({a,e})=>'<div class="cart-linha"><span>'+(a.valor<0?'Tirou '+brl(-a.valor):brl(a.valor))+' em '+dBR(a.aplicadoEm)+(a.vencimento?' · vence '+dBR(a.vencimento):'')+(a.metaId&&S.metas.find(x=>x.id===a.metaId)?' · pra '+esc(S.metas.find(x=>x.id===a.metaId).nome):'')+'</span><button class="btn-txt" data-a="cart-editar" data-id="'+a.id+'">Editar</button></div>').join('')+'</div>'+
+    '<div class="row" style="gap:18px"><button class="btn-txt" data-a="cart-mais" data-id="'+g.itens[0].a.id+'">+ Coloquei mais aqui</button><button class="btn-txt" data-a="cart-tirar" data-id="'+g.itens[0].a.id+'">− Tirei uma parte</button></div>'+
     (S.app.cartExtrato===g.k ? extratoGrupo(g) : '')+
     (varias?'':'')+'</div>';
 }
 function formCart(){
   const d=S.app.cartDraft, o=d.ofertaId && S.offers.find(x=>x.id===d.ofertaId);
+  if(d.tira) return '<div class="alerta-card cart-form"><h3 style="font-size:17px">'+(d.id?'Editar retirada':'Anotar uma retirada')+'</h3><p class="nota">'+esc((d.inst?d.inst+' · ':'')+d.nome)+'</p>'+
+    '<div class="campo"><label for="c-valor">Quanto você tirou?</label>'+moneyInput('c-valor','app.cartDraft.valor',d.valor,'0')+'</div>'+
+    '<div class="campo"><label for="c-data">Quando?</label><input class="txt" id="c-data" type="date" max="'+hojeISO()+'" data-bind="app.cartDraft.aplicadoEm" value="'+esc(d.aplicadoEm||'')+'"></div>'+
+    (S.app.erro?'<p class="erro-msg">'+esc(S.app.erro)+'</p>':'')+
+    '<div class="row"><button class="btn btn-pri btn-sm" data-a="cart-salvar">Salvar</button><button class="btn btn-claro btn-sm" data-a="cart-cancelar">Cancelar</button></div>'+
+    (d.id?'<button class="btn-txt" style="align-self:flex-start;color:#B4421C" data-a="cart-excluir">Apagar essa retirada</button>':'')+'</div>';
   const ofs=S.offers.slice().sort((a,b)=>(a.inst+a.nome).localeCompare(b.inst+b.nome,'pt-BR'));
   const sel=(id,path,val,opts)=>'<select class="txt" id="'+id+'" data-bind="'+path+'">'+opts.map(([v,l])=>'<option value="'+v+'"'+(String(val)===v?' selected':'')+'>'+l+'</option>').join('')+'</select>';
   const campo=(id,lbl,html,ajuda)=>'<div class="campo"><label for="'+id+'">'+lbl+'</label>'+html+(ajuda?'<p class="nota">'+ajuda+'</p>':'')+'</div>';
@@ -779,16 +785,18 @@ function salvarCart(){
   if(d.outro && !(d.nome||'').trim()) return void (S.app.erro='Dê um nome pra aplicação, tipo "CDB 2 anos".');
   const pedeTaxa = d.outro || (o && o.tipo!=='caixinha');
   if(pedeTaxa && !(d.taxa>=0) && d.base!=='Selic') return void (S.app.erro='Coloque a taxa, só o número.');
-  if(!(d.valor>0)) return void (S.app.erro='Coloque quanto você colocou.');
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(d.aplicadoEm||'') || d.aplicadoEm>hojeISO()) return void (S.app.erro='Coloque a data em que você colocou o dinheiro (hoje ou antes).');
+  if(!(d.valor>0)) return void (S.app.erro=d.tira?'Coloque quanto você tirou.':'Coloque quanto você colocou.');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d.aplicadoEm||'') || d.aplicadoEm>hojeISO()) return void (S.app.erro=d.tira?'Coloque a data em que você tirou (hoje ou antes).':'Coloque a data em que você colocou o dinheiro (hoje ou antes).');
   const a={id:d.id||crypto.randomUUID(), ofertaId:o?o.id:null, inst:(d.inst||'').trim(), nome:(d.nome||'').trim(), tipo:d.tipo, cor:d.cor||null,
     base:d.base, pct:d.pct, taxaFixa:d.taxaFixa, promoMeses:d.promoMeses||null, pctDepois:d.pctDepois, limite:d.limite, pctAcima:d.pctAcima,
-    isentoIR:d.outro ? d.ir==='nao' : !!d.isentoIR, vencimento:d.vencimento||(o&&o.prazoMeses?somaMeses(d.aplicadoEm,o.prazoMeses):o&&o.prazoDias?new Date(Date.parse(d.aplicadoEm+'T12:00:00Z')+o.prazoDias*864e5).toISOString().slice(0,10):null), valor:Math.round(d.valor*100)/100, aplicadoEm:d.aplicadoEm,
+    isentoIR:d.outro ? d.ir==='nao' : !!d.isentoIR, vencimento:d.vencimento||(o&&o.prazoMeses?somaMeses(d.aplicadoEm,o.prazoMeses):o&&o.prazoDias?new Date(Date.parse(d.aplicadoEm+'T12:00:00Z')+o.prazoDias*864e5).toISOString().slice(0,10):null), valor:(d.tira?-1:1)*Math.round(d.valor*100)/100, aplicadoEm:d.aplicadoEm,
     cumpreCondicao: o && temCondicao(o) ? (d.cumpre==='sim' ? true : d.cumpre==='nao' ? false : null) : null, metaId: S.metas.some(x=>x.id===d.metaId) ? d.metaId : null};
   // correção manual continua valendo só se o valor e a data do depósito não mudaram
   const antes=d.id && S.carteira.find(x=>x.id===d.id);
   if(antes && antes.saldoCorrigido!=null && antes.valor===a.valor && antes.aplicadoEm===a.aplicadoEm){ a.saldoCorrigido=antes.saldoCorrigido; a.corrigidoEm=antes.corrigidoEm; }
-  if(pedeTaxa){ const t=d.taxa||0; if(a.base==='CDI'){ a.pct=t; a.taxaFixa=null; } else { a.taxaFixa=t; a.pct=100; } }
+  if(d.tira){ const g=calcCarteira().gs.find(x=>x.k===chaveCart(a)), jaTinha=antes&&antes.valor<0?-antes.valor:0;
+    if(g && d.valor>g.saldo+jaTinha+0.005) return void (S.app.erro='Aqui tem '+brl(g.saldo+jaTinha)+'. Se tirou tudo, toque em Editar no depósito e apague.'); }
+  if(pedeTaxa && !d.tira){ const t=d.taxa||0; if(a.base==='CDI'){ a.pct=t; a.taxaFixa=null; } else { a.taxaFixa=t; a.pct=100; } }
   if(d.outro){ a.promoMeses=null; a.pctDepois=null; a.limite=null; a.pctAcima=null; }
   const i=S.carteira.findIndex(x=>x.id===a.id); if(i>=0) S.carteira[i]=a; else S.carteira.push(a);
   db.salvarAplicacao(a); S.app.cartDraft=null; toast('Anotado na sua carteira.');
@@ -1107,6 +1115,7 @@ document.addEventListener('click', e=>{
     case 'cart-nova': if(exigeConta({tipo:'carteira'})) break; S.app.cartDraft=novoDraftCart(); S.app.tab='carteira'; S.app.screen='main'; break;
     case 'cart-de-oferta': { if(exigeConta({tipo:'carteira', id})) break; const o=S.offers.find(x=>x.id===id); S.app.cartDraft=draftDeOferta(o); S.app.screen='main'; S.app.tab='carteira'; break; }
     case 'cart-editar': { const ap=S.carteira.find(x=>x.id===id); if(ap) S.app.cartDraft=draftDeAplicacao(ap); break; }
+    case 'cart-tirar': { const ap=S.carteira.find(x=>x.id===id); if(ap){ const d=draftDeAplicacao(ap); delete d.id; d.tira=true; d.valor=null; d.aplicadoEm=hojeISO(); S.app.cartDraft=d; S.app.erro=''; } break; }
     case 'cart-mais': { const ap=S.carteira.find(x=>x.id===id); if(ap){ const d=draftDeAplicacao(ap); delete d.id; d.valor=null; d.aplicadoEm=hojeISO(); S.app.cartDraft=d; } break; }
     case 'cart-cancelar': S.app.cartDraft=null; break;
     case 'cart-corrigir': { const g=calcCarteira().gs.find(x=>x.k===id); S.app.cartCorrigir=id; S.app.cartCorrigirValor=g?Math.round(g.saldo*100)/100:null; S.app.erro=''; break; }
