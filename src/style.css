@@ -427,3 +427,4 @@ details.mais-campos summary{cursor:pointer;font-weight:700;font-size:13.5px;colo
 .ext-linha{display:flex;justify-content:space-between;font-size:14px;padding:6px 0;border-bottom:1px dashed var(--linha)}
 .ext-linha b{color:var(--verde);font-weight:600}
 .ext-linha.dep b{color:var(--tinta)}
+.cart-seta{margin-left:auto;color:var(--tinta-2,#5b6b62);font-size:20px;line-height:1;align-self:center}

@@ -710,20 +710,23 @@ function calcCarteira(){
 function extratoGrupo(g){
   const dias=new Map();
   g.itens.forEach(({e})=>(e.extrato||[]).forEach(x=>dias.set(x.data,(dias.get(x.data)||0)+x.v)));
-  const linhas=[...dias.entries()].map(([data,v])=>({data,v,tipo:'r'})).concat(g.itens.map(({a})=>({data:a.aplicadoEm, v:a.valor, tipo:'d'})));
+  const linhas=[...dias.entries()].map(([data,v])=>({data,v,tipo:'r'})).concat(g.itens.map(({a})=>({data:a.aplicadoEm, v:a.valor, tipo:'d'})))
+    // Saldo corrigido: o que rendeu antes da correção entra numa linha só (o Radar não sabe dia a dia)
+    .concat(g.itens.filter(({a})=>a.saldoCorrigido!=null && a.corrigidoEm).map(({a})=>({data:a.corrigidoEm, v:a.saldoCorrigido-a.valor, tipo:'c'})));
   linhas.sort((x,y)=>x.data<y.data?1:x.data>y.data?-1:(x.tipo==='d'?1:-1));
   const sem=['dom','seg','ter','qua','qui','sex','sáb'];
   const dl=iso=>sem[new Date(iso+'T12:00:00Z').getUTCDay()]+', '+iso.slice(8,10)+'/'+iso.slice(5,7);
   return '<div class="extrato"><div class="row" style="justify-content:space-between"><b style="font-size:14px">Extrato estimado</b><button class="btn-txt" data-a="cart-extrato" data-id="">Fechar</button></div>'+
-    linhas.slice(0,120).map(l=>'<div class="ext-linha'+(l.tipo==='d'?' dep':'')+'"><span>'+dl(l.data)+(l.tipo==='d'?' · você colocou':'')+'</span><b>'+(l.tipo==='d'?brl(l.v):'+'+brl(l.v))+'</b></div>').join('')+
+    linhas.slice(0,120).map(l=>'<div class="ext-linha'+(l.tipo==='d'?' dep':'')+'"><span>'+dl(l.data)+(l.tipo==='d'?' · você colocou':l.tipo==='c'?' · rendeu até aqui (saldo que você corrigiu)':'')+'</span><b>'+(l.tipo==='d'?brl(l.v):(l.v<0?'':'+')+brl(l.v))+'</b></div>').join('')+
     '<p class="nota">'+(g.liq?'Valores líquidos, já sem IOF e IR, como o app do banco mostra.':'Valores brutos, antes de IOF e IR.')+' Sábado, domingo e feriado não rendem'+(g.p.rendeFds?', exceto aqui, que rende todo dia':'')+'.</p></div>';
 }
 function cardGrupoCart(g){
   const p=g.p, venceu=g.itens.every(x=>x.e.venceu);
   const varias=g.itens.length>1;
   return '<div class="alerta-card cart-item">'+
-    '<div class="of-top">'+logo(g.inst, g.cor)+'<div class="nm"><small>'+esc(g.inst)+' · '+esc(taxaAplTxt(p))+(p.limite?' até '+brl0(p.limite):'')+'</small><b>'+esc(g.nome)+'</b></div></div>'+
-    '<div class="cart-nums" style="grid-template-columns:repeat(2,1fr)"><div><small>Saldo '+(g.liq?'líquido':'bruto')+'</small><b>'+brl(g.saldo)+'</b></div><div><small>Rendeu '+(g.liq?'líquido':'bruto')+'</small><b class="'+(g.rendeu<0?'':'pos')+'">'+sinal(g.rendeu)+'</b></div></div>'+
+    '<div class="cart-abre" role="button" tabindex="0" data-a="cart-extrato" data-id="'+(S.app.cartExtrato===g.k?'':esc(g.k))+'" aria-expanded="'+(S.app.cartExtrato===g.k)+'" style="display:flex;flex-direction:column;gap:12px;cursor:pointer">'+
+    '<div class="of-top">'+logo(g.inst, g.cor)+'<div class="nm"><small>'+esc(g.inst)+' · '+esc(taxaAplTxt(p))+(p.limite?' até '+brl0(p.limite):'')+'</small><b>'+esc(g.nome)+'</b></div><span class="cart-seta" aria-hidden="true">'+(S.app.cartExtrato===g.k?'⌃':'⌄')+'</span></div>'+
+    '<div class="cart-nums" style="grid-template-columns:repeat(2,1fr)"><div><small>Saldo '+(g.liq?'líquido':'bruto')+'</small><b>'+brl(g.saldo)+'</b></div><div><small>Rendeu '+(g.liq?'líquido':'bruto')+'</small><b class="'+(g.rendeu<0?'':'pos')+'">'+sinal(g.rendeu)+'</b></div></div></div>'+
     (!g.liq && g.liquido>0 && g.liquido<g.saldo-0.004?'<p class="nota" style="margin-top:-4px">Líquido hoje, sem IOF e IR: <b style="font-size:inherit">'+brl(g.liquido)+'</b></p>':'')+
     (g.corrigidoEm?'<p class="nota">Saldo corrigido por você em '+dBR(g.corrigidoEm)+'. Daqui pra frente o Radar soma o rendimento a partir dele.</p>':'')+
     (p.semCondicao?'<p class="cart-dica">Contei '+fNum(p.pct)+'% do CDI, que é o que essa conta paga sem condição. Pros '+fNum(g.pctCheio)+'% é preciso: '+esc(g.condicoes)+'. Se você cumpre, toque em Editar e marque "Sim".</p>':'')+
@@ -734,7 +737,7 @@ function cardGrupoCart(g){
       : '<button class="btn-txt" style="align-self:flex-start" data-a="cart-corrigir" data-id="'+esc(g.k)+'">O banco mostra outro valor? Corrigir</button>')+
     '<div class="cart-lista">'+g.itens.map(({a,e})=>'<div class="cart-linha"><span>'+brl(a.valor)+' em '+dBR(a.aplicadoEm)+(a.vencimento?' · vence '+dBR(a.vencimento):'')+(a.metaId&&S.metas.find(x=>x.id===a.metaId)?' · pra '+esc(S.metas.find(x=>x.id===a.metaId).nome):'')+'</span><button class="btn-txt" data-a="cart-editar" data-id="'+a.id+'">Editar</button></div>').join('')+'</div>'+
     '<button class="btn-txt" style="align-self:flex-start" data-a="cart-mais" data-id="'+g.itens[0].a.id+'">+ Coloquei mais aqui</button>'+
-    (S.app.cartExtrato===g.k ? extratoGrupo(g) : '<button class="btn-txt" style="align-self:flex-start" data-a="cart-extrato" data-id="'+esc(g.k)+'">Ver extrato (quanto rendeu por dia)</button>')+
+    (S.app.cartExtrato===g.k ? extratoGrupo(g) : '')+
     (varias?'':'')+'</div>';
 }
 function formCart(){
