@@ -743,7 +743,7 @@ function cardGrupoCart(g){
     (S.app.cartCorrigir===g.k
       ? '<div class="confirma"><label for="c-corr"><b>Quanto aparece hoje no app do banco?</b></label>'+moneyInput('c-corr','app.cartCorrigirValor',S.app.cartCorrigirValor,'0')+'<p class="nota">Coloque o saldo desse lugar no banco. O Radar ajusta e continua a conta a partir dele.</p>'+(S.app.erro?'<p class="erro-msg">'+esc(S.app.erro)+'</p>':'')+'<div class="row"><button class="btn btn-pri btn-sm" data-a="cart-corr-salvar">Salvar</button><button class="btn btn-claro btn-sm" data-a="cart-corr-cancelar">Cancelar</button></div></div>'
       : '<button class="btn-txt" style="align-self:flex-start" data-a="cart-corrigir" data-id="'+esc(g.k)+'">O banco mostra outro valor? Corrigir</button>')+
-    '<div class="cart-lista">'+g.itens.map(({a,e})=>'<div class="cart-linha"><span>'+(a.valor<0?'Tirou '+brl(-a.valor):brl(a.valor))+' em '+dBR(a.aplicadoEm)+(a.vencimento?' · vence '+dBR(a.vencimento):'')+(a.metaId&&S.metas.find(x=>x.id===a.metaId)?' · pra '+esc(S.metas.find(x=>x.id===a.metaId).nome):'')+'</span><button class="btn-txt" data-a="cart-editar" data-id="'+a.id+'">Editar</button></div>').join('')+'</div>'+
+    (S.app.cartExtrato!==g.k ? '' : '<div class="cart-lista">')+(S.app.cartExtrato!==g.k ? '' : g.itens.map(({a,e})=>'<div class="cart-linha"><span>'+(a.valor<0?'Tirou '+brl(-a.valor):brl(a.valor))+' em '+dBR(a.aplicadoEm)+(a.vencimento?' · vence '+dBR(a.vencimento):'')+(a.metaId&&S.metas.find(x=>x.id===a.metaId)?' · pra '+esc(S.metas.find(x=>x.id===a.metaId).nome):'')+'</span><button class="btn-txt" data-a="cart-editar" data-id="'+a.id+'">Editar</button></div>').join('')+'</div>')+
     '<div class="row" style="gap:18px"><button class="btn-txt" data-a="cart-mais" data-id="'+g.itens[0].a.id+'">+ Coloquei mais aqui</button><button class="btn-txt" data-a="cart-tirar" data-id="'+g.itens[0].a.id+'">− Tirei uma parte</button></div>'+
     (S.app.cartExtrato===g.k ? extratoGrupo(g) : '')+
     (varias?'':'')+'</div>';
@@ -795,7 +795,7 @@ function salvarCart(){
   const antes=d.id && S.carteira.find(x=>x.id===d.id);
   if(antes && antes.saldoCorrigido!=null && antes.valor===a.valor && antes.aplicadoEm===a.aplicadoEm){ a.saldoCorrigido=antes.saldoCorrigido; a.corrigidoEm=antes.corrigidoEm; }
   if(d.tira){ const g=calcCarteira().gs.find(x=>x.k===chaveCart(a)), jaTinha=antes&&antes.valor<0?-antes.valor:0;
-    if(g && d.valor>g.saldo+jaTinha+0.005) return void (S.app.erro='Aqui tem '+brl(g.saldo+jaTinha)+'. Se tirou tudo, toque em Editar no depósito e apague.'); }
+    if(g && d.valor>g.saldo+jaTinha+0.005) return void (S.app.erro='Aqui tem '+brl(g.saldo+jaTinha)+'. Se tirou tudo, toque no cofrinho, depois em Editar no depósito, e apague.'); }
   if(pedeTaxa && !d.tira){ const t=d.taxa||0; if(a.base==='CDI'){ a.pct=t; a.taxaFixa=null; } else { a.taxaFixa=t; a.pct=100; } }
   if(d.outro){ a.promoMeses=null; a.pctDepois=null; a.limite=null; a.pctAcima=null; }
   const i=S.carteira.findIndex(x=>x.id===a.id); if(i>=0) S.carteira[i]=a; else S.carteira.push(a);
