@@ -62,7 +62,9 @@ export function estimar(p, ref, hoje) {
   const ini = dataLocal(p.aplicadoEm), fimHoje = dataLocal(hoje);
   const corr = p.saldoCorrigido != null && p.corrigidoEm ? dataLocal(p.corrigidoEm) : null;
   // inicioDias 0 (ex.: Nubank): o saldo corrigido já inclui o rendimento do próprio dia, então conta a partir do dia seguinte.
-  const inicioConta = corr ? (p.inicioDias === 0 ? new Date(corr.getTime() + DIA) : corr) : ini;
+  // Banco que credita no dia útil seguinte (ex.: MP): saldo corrigido no fim de semana ainda não tem o rendimento de sexta.
+  let inicioConta = corr ? (p.inicioDias === 0 ? new Date(corr.getTime() + DIA) : corr) : ini;
+  if (corr && p.inicioDias !== 0 && !p.rendeFds) while (!ehUtil(inicioConta) && inicioConta > ini) inicioConta = new Date(inicioConta.getTime() - DIA);
   const venc = p.vencimento ? dataLocal(p.vencimento) : null;
   const fim = venc && venc < fimHoje ? venc : fimHoje;
   // inicioDias 0: o banco já mostra o rendimento de hoje, então hoje (dia útil) também entra.

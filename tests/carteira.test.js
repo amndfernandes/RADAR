@@ -113,3 +113,11 @@ test('Nubank (inicioDias 0): o rendimento de hoje já aparece hoje', () => {
   const c = estimar(Object.assign({ saldoCorrigido: 5041.04, corrigidoEm: '2026-12-07' }, p), ref2, '2026-12-07');
   assert.equal(c.saldo, 5041.04); // saldo corrigido hoje já inclui o rendimento de hoje
 });
+
+test('MP: saldo corrigido no sábado ainda soma o rendimento de sexta na segunda', () => {
+  const ref2 = { cdi: 13.65 };
+  const p = { base: 'CDI', pct: 115, valor: 100, aplicadoEm: '2026-12-03', saldoCorrigido: 100.03, corrigidoEm: '2026-12-05' };
+  assert.equal(estimar(p, ref2, '2026-12-06').saldo, 100.03);
+  const seg = estimar(p, ref2, '2026-12-07');
+  assert.equal(seg.diasUteis, 1); assert.equal(seg.extrato.at(-1).data, '2026-12-07');
+});
