@@ -103,3 +103,13 @@ test('Nubank (inicioDias 0): R$ 5.000 a 115% de 16/11 a 06/12 dá R$ 41,04 (feri
   assert.equal(r.diasUteis, 14);
   assert.equal(Math.round(r.rendeu * 100) / 100, 41.04);
 });
+
+test('Nubank (inicioDias 0): o rendimento de hoje já aparece hoje', () => {
+  const ref2 = { cdi: 13.65 };
+  const p = { base: 'CDI', pct: 115, valor: 5000, aplicadoEm: '2026-11-16', inicioDias: 0 };
+  const dom = estimar(p, ref2, '2026-12-06'), seg = estimar(p, ref2, '2026-12-07');
+  assert.equal(seg.diasUteis, dom.diasUteis + 1);
+  assert.equal(seg.extrato.at(-1).data, '2026-12-07');
+  const c = estimar(Object.assign({ saldoCorrigido: 5041.04, corrigidoEm: '2026-12-07' }, p), ref2, '2026-12-07');
+  assert.equal(c.saldo, 5041.04); // saldo corrigido hoje já inclui o rendimento de hoje
+});

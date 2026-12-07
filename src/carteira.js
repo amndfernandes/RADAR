@@ -61,9 +61,12 @@ function fatorDiaP(p, pctUsado, ref, corrido) {
 export function estimar(p, ref, hoje) {
   const ini = dataLocal(p.aplicadoEm), fimHoje = dataLocal(hoje);
   const corr = p.saldoCorrigido != null && p.corrigidoEm ? dataLocal(p.corrigidoEm) : null;
-  const inicioConta = corr || ini;
+  // inicioDias 0 (ex.: Nubank): o saldo corrigido já inclui o rendimento do próprio dia, então conta a partir do dia seguinte.
+  const inicioConta = corr ? (p.inicioDias === 0 ? new Date(corr.getTime() + DIA) : corr) : ini;
   const venc = p.vencimento ? dataLocal(p.vencimento) : null;
   const fim = venc && venc < fimHoje ? venc : fimHoje;
+  // inicioDias 0: o banco já mostra o rendimento de hoje, então hoje (dia útil) também entra.
+  const fimLoop = p.inicioDias === 0 && !(venc && venc <= fimHoje) ? new Date(fimHoje.getTime() + DIA) : fim;
   const valor = Number(p.valor) || 0;
   const base = corr ? Number(p.saldoCorrigido) : valor;
   // limite: até quanto vale o % (null = sem teto; 0 = todo o valor já passou do teto)
@@ -72,8 +75,8 @@ export function estimar(p, ref, hoje) {
   const pctParte = (acima, m) => acima ? (p.pctAcima ?? 100) : pctNoMes(p, m);
   let saldos = partes.map(([v]) => v), diasUteis = 0;
   const extrato = []; // [{data, v}]: quanto rendeu em cada dia, na data em que o banco mostra
-  // Vencimento: o dia do vencimento não rende mais. Sem vencimento: conta até ontem.
-  for (let d = inicioConta; d < fim; d = new Date(d.getTime() + DIA)) {
+  // Vencimento: o dia do vencimento não rende mais. Sem vencimento: conta até ontem (Nubank: até hoje).
+  for (let d = inicioConta; d < fimLoop; d = new Date(d.getTime() + DIA)) {
     if (!p.rendeFds) {
       if (!ehUtil(d)) continue;
       // O rendimento de um dia útil só cai no próximo dia útil: o de sexta aparece na segunda, não no sábado.
