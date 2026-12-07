@@ -822,7 +822,8 @@ function telaVoce(){
     '<div class="sec-h" style="margin-top:6px"><h2 style="font-size:19px">Sua conta</h2></div>'+
     (S.conta
       ? '<div class="resumo-item"><div><small>Conta</small><b>'+esc(S.conta.nome)+'</b><small style="font-weight:500">'+esc(S.conta.email)+'</small></div><button class="btn-txt" data-a="conta-sair">Sair</button></div>'
-      : '<div class="resumo-item"><div><small>Conta</small><b>Você está sem conta</b></div><button class="btn-txt" data-a="conta-abrir">Criar conta</button></div>')+'</div>';
+      : '<div class="resumo-item"><div><small>Conta</small><b>Você está sem conta</b></div><button class="btn-txt" data-a="conta-abrir">Criar conta</button></div>')+
+    '<button class="btn-txt" style="align-self:flex-start" data-a="tour-de-novo">Ver o tutorial de novo</button></div>';
 }
 function telaMain(){
   const t=S.app.tab;
@@ -873,9 +874,43 @@ function render(){
   const pb2=document.getElementById('pbody'); if(pb2 && tela===telaAntes) pb2.scrollTop=scrollApp;
   if(S.app.rolarSim){ S.app.rolarSim=false; const si=document.getElementById('s-ini'); if(si){ const bl=si.closest('.bloco'); if(pb2&&bl) pb2.scrollTop=Math.max(0,bl.offsetTop-80); try{ si.focus({preventScroll:true}); }catch(e){} } }
   render._tela = tela;
+  desenharTour();
   salvar();
 }
 render._tela='';
+
+// ---------- Tutorial da primeira vez ----------
+const TOUR = [
+  ['.grp', 'Prazo da comparação', 'Escolha por quanto tempo quer comparar. Os rendimentos de todos os cards mudam junto.'],
+  ['.exp-sim', 'Seus valores', 'Aqui você coloca quanto tem pra começar e quanto guarda por mês. A simulação usa esses números.'],
+  ['.btn-filtro', 'Filtrar', 'Filtre por tipo, banco, liquidez diária e proteção do FGC.'],
+  ['.oferta', 'Cada card é uma opção', 'Mostra quanto rende no prazo escolhido. Toque pra ver os detalhes, seguir ou anotar na sua carteira.'],
+  ['[data-a=tab][data-v=carteira]', 'Carteira', 'Anote onde você colocou dinheiro e acompanhe quanto rendeu, dia a dia.'],
+  ['[data-a=tab][data-v=seguindo]', 'Seguindo', 'As ofertas que você segue ficam aqui. Se alguma mudar, você fica sabendo.'],
+  ['[data-a=tab][data-v=alertas]', 'Alertas', 'Crie alertas pra saber quando aparecer uma opção que combina com você.'],
+  ['[data-a=tab][data-v=voce]', 'Você', 'Suas metas, como uma viagem ou um celular novo, e os dados da sua conta.'],
+];
+function desenharTour(){
+  let el=document.getElementById('tour');
+  const ativo = !globalThis.__semTour && !S.app.tourVisto && S.app.screen==='main' && S.app.tab==='radar' && !S.app.banner;
+  if(!ativo){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.id='tour'; document.body.appendChild(el); }
+  let i=S.app.tourPasso||0, alvo=null;
+  while(i<TOUR.length && !(alvo=document.querySelector('#screen '+TOUR[i][0]))) i++;
+  if(!alvo){ S.app.tourVisto=true; el.remove(); return; }
+  S.app.tourPasso=i;
+  const pb=document.getElementById('pbody');
+  if(pb && pb.contains(alvo)){ const r0=alvo.getBoundingClientRect(), rp=pb.getBoundingClientRect(); if(r0.top<rp.top+60 || r0.bottom>rp.bottom-200) pb.scrollTop += r0.top-rp.top-90; }
+  const r=alvo.getBoundingClientRect(), pad=6, vh=window.innerHeight, vw=window.innerWidth;
+  const embaixo = r.top < vh/2;
+  const [, tit, txt]=TOUR[i], ult=i===TOUR.length-1;
+  const bw=Math.min(320, vw-32), bl=Math.max(16, Math.min(vw-bw-16, r.left+r.width/2-bw/2));
+  el.innerHTML='<div class="tour-luz" style="top:'+(r.top-pad)+'px;left:'+(r.left-pad)+'px;width:'+(r.width+pad*2)+'px;height:'+(r.height+pad*2)+'px"></div>'+
+    '<div class="tour-bolha" role="dialog" aria-label="'+esc(tit)+'" style="left:'+bl+'px;width:'+bw+'px;'+(embaixo?'top:'+(r.bottom+pad+12)+'px':'bottom:'+(vh-r.top+pad+12)+'px')+'">'+
+    '<small>'+(i+1)+' de '+TOUR.length+'</small><b>'+esc(tit)+'</b><p>'+esc(txt)+'</p>'+
+    '<div class="row" style="justify-content:space-between"><button class="btn-txt" data-a="tour-pular">'+(ult?'':'Pular')+'</button><button class="btn btn-pri btn-sm" data-a="tour-prox">'+(ult?'Começar':'Próximo')+'</button></div></div>';
+}
+window.addEventListener('resize', ()=>{ if(document.getElementById('tour')) desenharTour(); });
 
 let toastTimer;
 function toast(msg, botao){
@@ -969,6 +1004,9 @@ document.addEventListener('click', e=>{
     case 'go': S.app.screen=el.dataset.s; break;
     case 'explorar': S.profile.explorando=true; S.app.tab='radar'; S.app.contexto=null;
       if(S.app.diaVisto!==fData(S.clock)){ S.app.diaVisto=fData(S.clock); S.app.screen='dia'; } else S.app.screen='main'; break;
+    case 'tour-prox': S.app.tourPasso=(S.app.tourPasso||0)+1; if(S.app.tourPasso>=TOUR.length) S.app.tourVisto=true; break;
+    case 'tour-pular': S.app.tourVisto=true; break;
+    case 'tour-de-novo': S.app.tourVisto=false; S.app.tourPasso=0; S.app.screen='main'; S.app.tab='radar'; break;
     case 'dia-ok': S.app.screen='main'; S.app.tab='radar'; break;
     case 'conta-abrir': S.app.authPend=null; S.app.authVolta={screen:'main', tab:S.app.tab}; S.app.authModo='criar'; S.app.authForm={nome:'',email:'',senha:''}; S.app.screen='conta'; break;
     case 'conta-modo': S.app.authModo=v; break;
