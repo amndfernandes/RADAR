@@ -16,9 +16,10 @@ test('carteira: acima do limite rende o % de cima', () => {
   const p = { base: 'CDI', pct: 115, limite: 5000, pctAcima: 100, valor: 8000, aplicadoEm: '2026-01-02' };
   const r = estimar(p, ref, '2026-01-09');
   const d = Math.pow(1.1465, 1 / 252) - 1; // % sobre o CDI do dia
-  const esp = 5000 * (Math.pow(1 + d * 1.15, 4.5) - 1) + 3000 * (Math.pow(1 + d, 4.5) - 1);
-  assert.ok(Math.abs(r.rendeu - esp) < 1e-9);
-  assert.equal(r.acimaDoLimite, 3000);
+  // dia a dia: 5 mil a 115%, o resto (inclusive o que já rendeu) a 100%
+  let t = 8000; for (const peso of [0.5, 1, 1, 1, 1]) t = 5000 * Math.pow(1 + d * 1.15, peso) + (t - 5000) * Math.pow(1 + d, peso);
+  assert.ok(Math.abs(r.rendeu - (t - 8000)) < 1e-9);
+  assert.ok(Math.abs(r.acimaDoLimite - (t - 5000)) < 1e-9);
 });
 
 test('carteira: para de render no vencimento e calcula IR', () => {
@@ -120,4 +121,10 @@ test('MP: saldo corrigido no sábado ainda soma o rendimento de sexta na segunda
   assert.equal(estimar(p, ref2, '2026-12-06').saldo, 100.03);
   const seg = estimar(p, ref2, '2026-12-07');
   assert.equal(seg.diasUteis, 1); assert.equal(seg.extrato.at(-1).data, '2026-12-07');
+});
+
+test('carteira: rendimento que passa do teto rende o % de cima', () => {
+  const p = { base: 'CDI', pct: 115, limite: 5000, pctAcima: 100, valor: 5000, aplicadoEm: '2026-11-16', inicioDias: 0 };
+  const r = estimar(p, { cdi: 13.65 }, '2026-12-08');
+  assert.ok(r.acimaDoLimite > 40 && r.acimaDoLimite < 50);
 });

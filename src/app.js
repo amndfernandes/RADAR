@@ -746,7 +746,7 @@ function cardGrupoCart(g){
     (g.corrigidoEm?'<p class="nota">Saldo corrigido por você em '+dBR(g.corrigidoEm)+'. Daqui pra frente o Radar soma o rendimento a partir dele.</p>':'')+
     (p.semCondicao?'<p class="cart-dica">Contei '+fNum(p.pct)+'% do CDI, que é o que essa conta paga sem condição. Pros '+fNum(g.pctCheio)+'% é preciso: '+esc(g.condicoes)+'. Se você cumpre, toque em Editar e marque "Sim".</p>':'')+
     (venceu?'<p class="nota">Venceu: o dinheiro já deve ter voltado pra sua conta no banco. Se for o caso, tire daqui e anote onde ele foi parar.</p>':'')+
-    (g.acima>0?'<p class="cart-dica">Aqui os '+fNum(p.pct)+'% valem até '+brl0(p.limite)+'. Os '+brl0(g.acima)+' de cima rendem '+fNum(p.pctAcima??100)+'% do CDI. Dá pra levar esse resto pra outro lugar que pague mais.</p>':'')+
+    (g.acima>=100?'<p class="cart-dica">Aqui os '+fNum(p.pct)+'% valem até '+brl0(p.limite)+'. Os '+brl0(g.acima)+' de cima rendem '+fNum(p.pctAcima??100)+'% do CDI. Dá pra levar esse resto pra outro lugar que pague mais.</p>':'')+
     (S.app.cartCorrigir===g.k
       ? '<div class="confirma"><label for="c-corr"><b>Quanto aparece hoje no app do banco?</b></label>'+moneyInput('c-corr','app.cartCorrigirValor',S.app.cartCorrigirValor,'0')+'<p class="nota">Coloque o saldo desse lugar no banco. O Radar ajusta e continua a conta a partir dele.</p>'+(S.app.erro?'<p class="erro-msg">'+esc(S.app.erro)+'</p>':'')+'<div class="row"><button class="btn btn-pri btn-sm" data-a="cart-corr-salvar">Salvar</button><button class="btn btn-claro btn-sm" data-a="cart-corr-cancelar">Cancelar</button></div></div>'
       : '<button class="btn-txt" style="align-self:flex-start" data-a="cart-corrigir" data-id="'+esc(g.k)+'">O banco mostra outro valor? Corrigir</button>')+

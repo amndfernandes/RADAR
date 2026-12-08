@@ -70,10 +70,11 @@ export function estimar(p, ref, hoje) {
   const valor = Number(p.valor) || 0;
   const base = corr ? Number(p.saldoCorrigido) : valor;
   // limite: até quanto vale o % (null = sem teto; 0 = todo o valor já passou do teto)
-  const lim = p.limite != null && p.limite >= 0 && base > p.limite ? p.limite : null;
-  const partes = lim != null ? [[lim, false], [base - lim, true]] : [[base, false]];
+  // Teto: o % maior vale até o limite; o que passar (inclusive o rendimento acumulado) rende pctAcima. Refeito a cada dia.
+  const L = p.limite != null && p.limite >= 0 ? p.limite : null;
+  const dividir = t => L != null && t > L ? [L, t - L] : [t, 0];
   const pctParte = (acima, m) => acima ? (p.pctAcima ?? 100) : pctNoMes(p, m);
-  let saldos = partes.map(([v]) => v), diasUteis = 0;
+  let total = base, diasUteis = 0;
   const extrato = []; // [{data, v}]: quanto rendeu em cada dia, na data em que o banco mostra
   // Vencimento: o dia do vencimento não rende mais. Sem vencimento: conta até ontem (Nubank: até hoje).
   for (let d = inicioConta; d < fimLoop; d = new Date(d.getTime() + DIA)) {
@@ -87,21 +88,22 @@ export function estimar(p, ref, hoje) {
     if (noDeposito && p.inicioDias === 1) continue;
     const peso = noDeposito && p.inicioDias !== 0 ? 0.5 : 1;
     const m = Math.floor((d - ini) / DIA / 30.44);
-    const antes = saldos.reduce((a, b) => a + b, 0);
-    saldos = saldos.map((s, i) => s * Math.pow(1 + fatorDiaP(p, pctParte(partes[i][1], m), ref, p.rendeFds), peso));
+    const antes = total, [alto, baixo] = dividir(total);
+    total = alto * Math.pow(1 + fatorDiaP(p, pctParte(false, m), ref, p.rendeFds), peso) + baixo * Math.pow(1 + fatorDiaP(p, pctParte(true, m), ref, p.rendeFds), peso);
     // Nubank (inicioDias 0): o rendimento do dia aparece na manhã seguinte, mesmo no sábado (o de sexta cai no sábado).
     const mostra = p.inicioDias === 0 || p.rendeFds ? new Date(d.getTime() + DIA) : proxUtil(d);
-    extrato.push({ data: mostra.toISOString().slice(0, 10), v: saldos.reduce((a, b) => a + b, 0) - antes });
+    extrato.push({ data: mostra.toISOString().slice(0, 10), v: total - antes });
     diasUteis += peso;
   }
-  const saldo = saldos.reduce((a, b) => a + b, 0);
+  const saldo = total;
   const rendeu = saldo - valor;
   const diasCorridos = Math.max(0, Math.round((fim - ini) / DIA));
   const venceu = !!(venc && venc <= fimHoje);
   const mHoje = Math.floor((fimHoje - ini) / DIA / 30.44);
-  const porDia = venceu ? 0 : saldos.reduce((a, s, i) => a + s * fatorDiaP(p, pctParte(partes[i][1], mHoje), ref, p.rendeFds), 0);
+  const [altoH, baixoH] = dividir(total);
+  const porDia = venceu ? 0 : altoH * fatorDiaP(p, pctParte(false, mHoje), ref, p.rendeFds) + baixoH * fatorDiaP(p, pctParte(true, mHoje), ref, p.rendeFds);
   // Se tirar hoje: primeiro sai o IOF (só nos primeiros 29 dias), depois o IR sobre o que sobrou do rendimento
   const iof = Math.max(0, rendeu) * aliqIOF(diasCorridos);
   const ir = p.isentoIR ? 0 : Math.max(0, rendeu - iof) * aliqIR(diasCorridos);
-  return { extrato, saldo, rendeu, porDia, iof, ir, liquido: saldo - iof - ir, rendeuLiquido: rendeu - iof - ir, diasUteis, diasCorridos, venceu, acimaDoLimite: lim != null ? base - lim : 0 };
+  return { extrato, saldo, rendeu, porDia, iof, ir, liquido: saldo - iof - ir, rendeuLiquido: rendeu - iof - ir, diasUteis, diasCorridos, venceu, acimaDoLimite: dividir(total)[1] };
 }
