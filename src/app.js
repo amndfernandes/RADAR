@@ -705,9 +705,10 @@ function calcCarteira(){
     if(!grupos.has(k)) grupos.set(k, {k, inst:a.inst, nome:a.nome, cor:a.cor, p:taxaDaAplicacao(a), pctCheio:of?of.pct:null, condicoes:of?String(of.condicoes||'').split(/\.\s/)[0]:'', itens:[], valor:0, saldo:0, rendeu:0, porDia:0, liquido:0, iof:0, acima:0, corrigidoEm:null});
     if(ISENTO_ATE[instKey(a)] && hoje<=ISENTO_ATE[instKey(a)]){ e.iof=0; e.ir=0; e.liquido=e.saldo; e.rendeuLiquido=e.rendeu; }
     if(mostraLiquido(a, of)){
-      // Se a pessoa corrigiu o saldo com o valor do app (já líquido), o imposto só vale sobre o que rendeu depois da correção
-      const imp=(e.iof+e.ir)*(a.saldoCorrigido!=null && e.rendeu>0 ? Math.max(0, e.saldo-a.saldoCorrigido)/e.rendeu : 1);
-      const f=e.rendeu>0?(e.rendeu-imp)/e.rendeu:1; e.extrato=(e.extrato||[]).map(x=>({data:x.data, v:x.v*f})); e.saldo-=imp; e.rendeu-=imp; e.liq=true; }
+      // O app do banco mostra o rendimento já sem IR (o IOF só sai se tirar). Conferido no MP em 08/12: R$ 100,08 → R$ 100,13.
+      // Se a pessoa corrigiu o saldo com o valor do app (já líquido), o IR só vale sobre o que rendeu depois da correção.
+      const isento=a.isentoIR || (ISENTO_ATE[instKey(a)] && hoje<=ISENTO_ATE[instKey(a)]), aliq=isento?0:aliqIR(e.diasCorridos), base=a.saldoCorrigido!=null?a.saldoCorrigido:a.valor;
+      const imp=aliq*Math.max(0, e.saldo-base), f=1-aliq; e.extrato=(e.extrato||[]).map(x=>({data:x.data, v:x.v*f})); e.saldo-=imp; e.rendeu-=imp; e.liq=true; }
     const g=grupos.get(k); g.liq=!!e.liq; g.itens.push({a, e}); g.valor+=a.valor; g.saldo+=e.saldo; g.rendeu+=e.rendeu; g.porDia+=e.porDia; g.liquido+=e.liquido; g.iof+=e.iof; g.acima+=e.acimaDoLimite; if(a.corrigidoEm && (!g.corrigidoEm || a.corrigidoEm>g.corrigidoEm)) g.corrigidoEm=a.corrigidoEm;
   });
   const gs=[...grupos.values()].sort((x,y)=>y.saldo-x.saldo);
@@ -726,7 +727,7 @@ function extratoGrupo(g){
   const dl=iso=>sem[new Date(iso+'T12:00:00Z').getUTCDay()]+', '+iso.slice(8,10)+'/'+iso.slice(5,7);
   return '<div class="extrato"><div class="row" style="justify-content:space-between"><b style="font-size:14px">Extrato estimado</b><button class="btn-txt" data-a="cart-extrato" data-id="">Fechar</button></div>'+
     linhas.slice(0,120).map(l=>'<div class="ext-linha'+(l.tipo==='d'?' dep':'')+'"><span>'+dl(l.data)+(l.tipo==='d'?(l.v<0?' · você tirou':' · você colocou'):l.tipo==='c'?' · rendeu até aqui (saldo que você corrigiu)':'')+'</span><b>'+(l.tipo==='d'?(l.v<0?'−'+brl(-l.v):brl(l.v)):(l.v<0?'':'+')+brl(l.v))+'</b></div>').join('')+
-    '<p class="nota">'+(g.liq?'Valores líquidos, já sem IOF e IR, como o app do banco mostra.':'Valores brutos, antes de IOF e IR.')+' Sábado, domingo e feriado não rendem'+(g.p.rendeFds?', exceto aqui, que rende todo dia':'')+'.</p></div>';
+    '<p class="nota">'+(g.liq?'Valores líquidos, já sem IR, como o app do banco mostra.':'Valores brutos, antes de IOF e IR.')+' Sábado, domingo e feriado não rendem'+(g.p.rendeFds?', exceto aqui, que rende todo dia':'')+'.</p></div>';
 }
 function cardGrupoCart(g){
   const p=g.p, venceu=g.itens.every(x=>x.e.venceu);
