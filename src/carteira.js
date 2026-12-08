@@ -53,7 +53,7 @@ function fatorDiaP(p, pctUsado, ref, corrido) {
  * já estava lá, e o Radar não sabe a hora. Para no vencimento.
  * rendeFds: o banco paga todo dia corrido, fim de semana e feriado também (ex.: 99Pay). Aí cada dia rende 1/365 do ano
  * e o rendimento de sábado aparece no domingo.
- * inicioDias = 0: rende o dia do depósito inteiro e o rendimento do dia já aparece no mesmo dia (ex.: Nubank).
+ * inicioDias = 0: rende o dia do depósito inteiro e o rendimento aparece na manhã seguinte, inclusive sábado (ex.: Nubank).
  * inicioDias = 1: o banco só começa a render no dia útil seguinte ao depósito (ex.: PicPay), sem meio dia.
  * Correção manual: se a pessoa disse que o banco mostrava saldoCorrigido no dia corrigidoEm (de manhã, já com o
  * rendimento até a véspera), a conta recomeça desse valor, contando dia inteiro a partir de corrigidoEm.
@@ -61,14 +61,12 @@ function fatorDiaP(p, pctUsado, ref, corrido) {
 export function estimar(p, ref, hoje) {
   const ini = dataLocal(p.aplicadoEm), fimHoje = dataLocal(hoje);
   const corr = p.saldoCorrigido != null && p.corrigidoEm ? dataLocal(p.corrigidoEm) : null;
-  // inicioDias 0 (ex.: Nubank): o saldo corrigido já inclui o rendimento do próprio dia, então conta a partir do dia seguinte.
   // Banco que credita no dia útil seguinte (ex.: MP): saldo corrigido no fim de semana ainda não tem o rendimento de sexta.
-  let inicioConta = corr ? (p.inicioDias === 0 ? new Date(corr.getTime() + DIA) : corr) : ini;
+  let inicioConta = corr || ini;
   if (corr && p.inicioDias !== 0 && !p.rendeFds) while (!ehUtil(inicioConta) && inicioConta > ini) inicioConta = new Date(inicioConta.getTime() - DIA);
   const venc = p.vencimento ? dataLocal(p.vencimento) : null;
   const fim = venc && venc < fimHoje ? venc : fimHoje;
-  // inicioDias 0: o banco já mostra o rendimento de hoje, então hoje (dia útil) também entra.
-  const fimLoop = p.inicioDias === 0 && !(venc && venc <= fimHoje) ? new Date(fimHoje.getTime() + DIA) : fim;
+  const fimLoop = fim;
   const valor = Number(p.valor) || 0;
   const base = corr ? Number(p.saldoCorrigido) : valor;
   // limite: até quanto vale o % (null = sem teto; 0 = todo o valor já passou do teto)
@@ -82,7 +80,7 @@ export function estimar(p, ref, hoje) {
     if (!p.rendeFds) {
       if (!ehUtil(d)) continue;
       // O rendimento de um dia útil só cai no próximo dia útil: o de sexta aparece na segunda, não no sábado.
-      // inicioDias 0 (ex.: Nubank): o banco já mostra o rendimento no próprio dia, então sexta conta no fim de semana.
+      // inicioDias 0 (ex.: Nubank): o de sexta já aparece no sábado.
       if (p.inicioDias !== 0 && proxUtil(d) > fimHoje) continue;
     }
     const noDeposito = !corr && d.getTime() === ini.getTime();
@@ -91,7 +89,8 @@ export function estimar(p, ref, hoje) {
     const m = Math.floor((d - ini) / DIA / 30.44);
     const antes = saldos.reduce((a, b) => a + b, 0);
     saldos = saldos.map((s, i) => s * Math.pow(1 + fatorDiaP(p, pctParte(partes[i][1], m), ref, p.rendeFds), peso));
-    const mostra = p.inicioDias === 0 ? d : p.rendeFds ? new Date(d.getTime() + DIA) : proxUtil(d);
+    // Nubank (inicioDias 0): o rendimento do dia aparece na manhã seguinte, mesmo no sábado (o de sexta cai no sábado).
+    const mostra = p.inicioDias === 0 || p.rendeFds ? new Date(d.getTime() + DIA) : proxUtil(d);
     extrato.push({ data: mostra.toISOString().slice(0, 10), v: saldos.reduce((a, b) => a + b, 0) - antes });
     diasUteis += peso;
   }
