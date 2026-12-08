@@ -711,14 +711,20 @@ function calcCarteira(){
       const imp=aliq*Math.max(0, e.saldo-base), f=1-aliq; e.extrato=(e.extrato||[]).map(x=>({data:x.data, v:x.v*f})); e.saldo-=imp; e.rendeu-=imp; e.liq=true; }
     const g=grupos.get(k); g.liq=!!e.liq; g.itens.push({a, e}); g.valor+=a.valor; g.saldo+=e.saldo; g.rendeu+=e.rendeu; g.porDia+=e.porDia; g.liquido+=e.liquido; g.iof+=e.iof; g.acima+=e.acimaDoLimite; if(a.corrigidoEm && (!g.corrigidoEm || a.corrigidoEm>g.corrigidoEm)) g.corrigidoEm=a.corrigidoEm;
   });
+  // Saldo líquido: o banco credita o rendimento de cada dia arredondado PRA CIMA no centavo (MP: R$ 0,045 vira R$ 0,05; R$ 0,0226 vira R$ 0,03)
+  grupos.forEach(g=>{ if(!g.liq) return;
+    const dias=new Map(); g.itens.forEach(({e})=>(e.extrato||[]).forEach(x=>dias.set(x.data,(dias.get(x.data)||0)+x.v)));
+    dias.forEach((v,k)=>dias.set(k, v>0 ? Math.ceil(v*100-1e-6)/100 : Math.round(v*100)/100));
+    const base=g.itens.reduce((t,{a})=>t+(a.saldoCorrigido!=null?a.saldoCorrigido:a.valor),0);
+    g.dias=dias; g.saldo=base+[...dias.values()].reduce((t,v)=>t+v,0); g.rendeu=g.saldo-g.valor; });
   const gs=[...grupos.values()].sort((x,y)=>y.saldo-x.saldo);
   const tot=gs.reduce((t,g)=>({valor:t.valor+g.valor, saldo:t.saldo+g.saldo, rendeu:t.rendeu+g.rendeu, porDia:t.porDia+g.porDia, liquido:t.liquido+g.liquido, iof:t.iof+g.iof}), {valor:0,saldo:0,rendeu:0,porDia:0,liquido:0,iof:0});
   return {gs, tot};
 }
 // Extrato: rendimento de cada dia (na data em que o banco mostra) + depósitos
 function extratoGrupo(g){
-  const dias=new Map();
-  g.itens.forEach(({e})=>(e.extrato||[]).forEach(x=>dias.set(x.data,(dias.get(x.data)||0)+x.v)));
+  const dias=g.dias || new Map();
+  if(!g.dias) g.itens.forEach(({e})=>(e.extrato||[]).forEach(x=>dias.set(x.data,(dias.get(x.data)||0)+x.v)));
   const linhas=[...dias.entries()].map(([data,v])=>({data,v,tipo:'r'})).concat(g.itens.map(({a})=>({data:a.aplicadoEm, v:a.valor, tipo:'d'})))
     // Saldo corrigido: o que rendeu antes da correção entra numa linha só (o Radar não sabe dia a dia)
     .concat([...g.itens.filter(({a})=>a.saldoCorrigido!=null && a.corrigidoEm).reduce((m,{a})=>m.set(a.corrigidoEm,(m.get(a.corrigidoEm)||0)+a.saldoCorrigido-a.valor),new Map()).entries()].map(([data,v])=>({data, v, tipo:'c'})));
