@@ -17,7 +17,7 @@ const srv = http.createServer((q, r) => { let f = path.join(raiz, decodeURICompo
   await p.fill('#c-nome', 'Bia Lima'); await p.fill('#c-email', 'bia@exemplo.com'); await p.fill('#c-senha', '123456'); await c('[data-a=conta-criar]'); await p.waitForTimeout(200);
   await p.fill('#s-ini', '2000'); await p.fill('#s-men', '800'); await c('[data-a=sim-ok]'); await c('[data-a=set-prazo][data-v="6"]');
   console.log('card:', (await p.$eval('.oferta', e => e.innerText)).replace(/\n+/g, ' / ').slice(0, 220));
-  await c('[data-a=abrir-oferta][data-id=o3]'); console.log('tesouro:', (await p.$eval('.estim', e => e.innerText)).replace(/\n+/g, ' / ').slice(0, 160));
+  await c('[data-a=filtro][data-v=outros]'); await c('[data-a=abrir-oferta][data-id=o3]'); console.log('tesouro:', (await p.$eval('.estim', e => e.innerText)).replace(/\n+/g, ' / ').slice(0, 160));
   await c('[data-a=seguir]'); await c('[data-a=tab][data-v=alertas]'); await c('[data-a=novo-alerta]'); await c('[data-a=draft-prazo][data-v=d1]'); await c('[data-a=alerta-salvar]');
   await c('[data-a=tab][data-v=voce]'); await p.screenshot({ path: '/tmp/e2e-2.png' });
   console.log('gravações:', JSON.stringify(await p.evaluate(() => globalThis.__gravacoes)));

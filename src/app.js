@@ -554,7 +554,11 @@ function telaRadar(){
   // Novidades: só o que entrou ou mudou hoje (dia de Brasília)
   const hojeBR=diaBR(Date.now()), ehNovidade=o=>(o.publicado&&diaBR(o.publicado)===hojeBR)||(o.status==='mudou'&&o.mudouEm&&diaBR(o.mudouEm)===hojeBR);
   const novid = offers.filter(ehNovidade).length;
-  if(S.app.filtro==='novidades') offers=offers.filter(ehNovidade);
+  // Abas por tipo: cofrinhos, CDBs e outros (CDB, Tesouro, LCI/LCA), contas que rendem
+  const ABAS=[['cofrinhos','Cofrinhos',o=>o.tipo==='caixinha'],['outros','CDBs e outros',o=>o.tipo!=='caixinha'&&o.tipo!=='conta'],['contas','Contas que rendem',o=>o.tipo==='conta']];
+  const f=ABAS.some(x=>x[0]===S.app.filtro)?S.app.filtro:'cofrinhos';
+  const nAba=Object.fromEntries(ABAS.map(([v,,t])=>[v,offers.filter(t).length]));
+  offers=offers.filter(ABAS.find(x=>x[0]===f)[2]);
   offers.sort((a,b)=> b.publicado-a.publicado);
   if(ordAtual==='minimo') offers.sort((a,b)=> a.min-b.min || b.publicado-a.publicado);
   if(ordAtual==='rendimento'){
@@ -562,7 +566,6 @@ function telaRadar(){
     const comp=offers.filter(o=>sits.get(o.id).ok).sort((a,b)=>sits.get(b.id).pj.rend-sits.get(a.id).pj.rend);
     offers=comp.concat(offers.filter(o=>!sits.get(o.id).ok));
   }
-  const f=S.app.filtro==='novidades'?'novidades':'tudo';
   const sim=simBase(), meses=prazoAtual();
   let topo='<div class="topo">'+btnVoltar()+icone(40)+'<div class="ola"><small>'+fDia(S.clock)+'</small><b>Oi'+(primeiroNome()?', '+esc(primeiroNome()):'')+'!</b></div><button class="sino" data-a="tab" data-v="alertas" aria-label="Avisos">'+IC.sino.replace('<svg','<svg width="20" height="20"')+(unread?'<span class="badge">'+unread+'</span>':'')+'</button></div>';
   const cm=ctxMeta(); let meta='', simBloco='';
@@ -580,8 +583,9 @@ function telaRadar(){
   const chips = '<div class="grp"><span>Comparando tudo em</span><div class="lin">'+prazoChips().map(m=>'<button class="chip sm" aria-pressed="'+(meses===m)+'" data-a="set-prazo" data-v="'+m+'">'+mesesTxt(m)+'</button>').join('')+'<label class="prazo-outro"><input inputmode="numeric" maxlength="3" data-a-change="prazo-outro" placeholder="outro" aria-label="Outro prazo em meses"><span>meses</span></label></div></div>';
   const insts=[...new Set(S.offers.map(o=>o.inst))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   const nFiltros=(S.app.fInst?1:0)+(S.app.fFgc?1:0)+(S.app.fTipo?1:0)+(S.app.fLivre?1:0)+(S.app.fCabe&&cm?1:0);
-  const abas = '<div class="exp-tabs">'+[['tudo','Todas',''],['novidades','Novidades',' <span class="n">('+novid+')</span>']].map(([v,l,n])=>'<button role="tab" aria-selected="'+(f===v)+'" data-a="filtro" data-v="'+v+'">'+l+n+'</button>').join('')+'<button class="btn-filtro" data-a="filtro-abrir" aria-expanded="'+(!!S.app.filtroAberto)+'"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filtrar'+(nFiltros?'<span class="n">'+nFiltros+'</span>':'')+'</button>'+'</div>';
-  const barra = '<div class="exp-bar"><label for="e-ordem">Ordenar por <select class="sel" id="e-ordem" data-a-change="ordem">'+[['recentes','Mais recentes'],['rendimento','Maior rendimento'],['minimo','Menor valor pra começar']].map(([v,l])=>'<option value="'+v+'"'+(ordAtual===v?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
+  const abas = '<div class="exp-tabs">'+ABAS.map(([v,l])=>'<button role="tab" aria-selected="'+(f===v)+'" data-a="filtro" data-v="'+v+'">'+l+'</button>').join('')+'</div>';
+  const btnFiltro = '<button class="btn-filtro" data-a="filtro-abrir" aria-expanded="'+(!!S.app.filtroAberto)+'"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filtrar'+(nFiltros?'<span class="n">'+nFiltros+'</span>':'')+'</button>';
+  const barra = '<div class="exp-bar"><label for="e-ordem">Ordenar por <select class="sel" id="e-ordem" data-a-change="ordem">'+[['recentes','Mais recentes'],['rendimento','Maior rendimento'],['minimo','Menor valor pra começar']].map(([v,l])=>'<option value="'+v+'"'+(ordAtual===v?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+btnFiltro+
     '</div>';
   const caixaFiltro = !S.app.filtroAberto ? '' : '<div class="filtro-box"><div class="campo"><label for="e-tipo">Tipo</label><select class="sel" id="e-tipo" data-a-change="ftipo"><option value="">Todos os tipos</option>'+TIPOS.map(([v,l])=>'<option value="'+v+'"'+(S.app.fTipo===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
     '<button class="sw-row" role="switch" aria-checked="'+(!!S.app.fLivre)+'" data-a="f-livre"><span>Liquidez diária<small>Resgate a qualquer momento, sem carência nem vencimento, com crédito em até 1 dia útil.</small></span><span class="sw" aria-hidden="true"></span></button>'+
@@ -593,7 +597,7 @@ function telaRadar(){
   return '<div class="pad">'+topo+meta+
     '<div class="sec-h exp-h"><h2>Radar de oportunidades</h2><small>Conferido em '+conferidoTxt(Math.max(...S.offers.map(o=>o.conferido)))+'</small></div>'+
     '<div class="exp-ctrl">'+chips+abas+simBloco+barra+caixaFiltro+'</div>'+(S.app.ordem==='rendimento'&&offers.some(o=>!situacao(o,meses).ok)?'':'')+
-    (offers.length?offers.map(cardOferta).join(''):'<p class="vazio">Nada por aqui com essa combinação.'+(nFiltros?' <button class="btn-txt" data-a="f-limpar">Limpar filtros</button>':' Assim que surgir algo, aparece aqui.')+'</p>')+
+    (offers.length?offers.map(cardOferta).join(''):(f==='contas'&&!nAba.contas?'<p class="vazio">Em breve: contas em que o dinheiro rende só de ficar parado, sem precisar fazer nada.</p>':'<p class="vazio">Nada por aqui com essa combinação.'+(nFiltros?' <button class="btn-txt" data-a="f-limpar">Limpar filtros</button>':' Assim que surgir algo, aparece aqui.')+'</p>'))+
     '<p class="nota">Estimativas com CDI de '+CDI.toLocaleString('pt-BR')+'% ao ano ('+conferidoTxt(Math.max(...S.offers.map(o=>o.conferido))).split(' ')[0]+'), com o Imposto de Renda já descontado. O rendimento pode mudar e não é garantido. Não é recomendação de investimento.</p></div>';
 }
 function telaOferta(){
