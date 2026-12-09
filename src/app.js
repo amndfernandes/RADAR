@@ -690,6 +690,8 @@ const taxaAplTxt = a => a.base==='Pre' ? fNum(a.taxaFixa)+'% ao ano' : a.base===
 // Bancos cujo app mostra o saldo do cofrinho já líquido (sem IOF e IR). Aí a carteira mostra igual, pra bater com o app.
 // Padrão (pedido do Marcus em 06/12): cofrinho mostra saldo líquido; os bancos abaixo mostram o bruto em destaque.
 const BANCOS_BRUTO = ['nubank'];
+// Bancos cujo saldo no app já desconta IOF e IR (PicPay: R$ 50 de 03/12 mostrou R$ 50,01 em 08/12, igual à conta com IOF)
+const SALDO_COM_IOF = ['picpay'];
 // Cofrinho sem IR nem IOF até a data (99Pay: "até 31/12/2026, o lucro não tem desconto de IR nem de IOF")
 const ISENTO_ATE = { '99pay': '2026-12-31' };
 const instKey = a => String(a.inst||'').trim().toLowerCase();
@@ -704,7 +706,15 @@ function calcCarteira(){
     const of=a.ofertaId && S.offers.find(x=>x.id===a.ofertaId);
     if(!grupos.has(k)) grupos.set(k, {k, inst:a.inst, nome:a.nome, cor:a.cor, p:taxaDaAplicacao(a), pctCheio:of?of.pct:null, condicoes:of?String(of.condicoes||'').split(/\.\s/)[0]:'', itens:[], valor:0, saldo:0, rendeu:0, porDia:0, liquido:0, iof:0, acima:0, corrigidoEm:null});
     if(ISENTO_ATE[instKey(a)] && hoje<=ISENTO_ATE[instKey(a)]){ e.iof=0; e.ir=0; e.liquido=e.saldo; e.rendeuLiquido=e.rendeu; }
-    if(mostraLiquido(a, of)){
+    if(mostraLiquido(a, of) && SALDO_COM_IOF.includes(instKey(a))){
+      // Saldo do banco = líquido de IOF e IR desde o depósito; a correção manual vira um ajuste fixo sobre essa conta
+      const p0=Object.assign({}, p, {saldoCorrigido:null, corrigidoEm:null}), liq=d=>estimar(p0, ref, d).liquido;
+      const ajuste = a.saldoCorrigido!=null && a.corrigidoEm ? a.saldoCorrigido - liq(a.corrigidoEm) : 0;
+      const datas=[...new Set(estimar(p0, ref, hoje).extrato.map(x=>x.data))].filter(d=>!a.corrigidoEm || d>a.corrigidoEm);
+      let ant = a.corrigidoEm ? liq(a.corrigidoEm) : a.valor;
+      e.extrato = datas.map(d=>{ const l=liq(d), v=l-ant; ant=l; return {data:d, v}; });
+      e.saldo = liq(hoje) + ajuste; e.rendeu = e.saldo - a.valor; e.liq=true; e.semTeto=true;
+    } else if(mostraLiquido(a, of)){
       // O app do banco mostra o rendimento já sem IR (o IOF só sai se tirar). Conferido no MP em 08/12: R$ 100,08 → R$ 100,13.
       // Se a pessoa corrigiu o saldo com o valor do app (já líquido), o IR só vale sobre o que rendeu depois da correção.
       const isento=a.isentoIR || (ISENTO_ATE[instKey(a)] && hoje<=ISENTO_ATE[instKey(a)]), aliq=isento?0:aliqIR(e.diasCorridos), base=a.saldoCorrigido!=null?a.saldoCorrigido:a.valor;
@@ -712,7 +722,7 @@ function calcCarteira(){
     const g=grupos.get(k); g.liq=!!e.liq; g.itens.push({a, e}); g.valor+=a.valor; g.saldo+=e.saldo; g.rendeu+=e.rendeu; g.porDia+=e.porDia; g.liquido+=e.liquido; g.iof+=e.iof; g.acima+=e.acimaDoLimite; if(a.corrigidoEm && (!g.corrigidoEm || a.corrigidoEm>g.corrigidoEm)) g.corrigidoEm=a.corrigidoEm;
   });
   // Saldo líquido: o banco credita o rendimento de cada dia arredondado PRA CIMA no centavo (MP: R$ 0,045 vira R$ 0,05; R$ 0,0226 vira R$ 0,03)
-  grupos.forEach(g=>{ if(!g.liq) return;
+  grupos.forEach(g=>{ if(!g.liq || g.itens.some(({e})=>e.semTeto)) return;
     const dias=new Map(); g.itens.forEach(({e})=>(e.extrato||[]).forEach(x=>dias.set(x.data,(dias.get(x.data)||0)+x.v)));
     dias.forEach((v,k)=>dias.set(k, v>0 ? Math.ceil(v*100-1e-6)/100 : Math.round(v*100)/100));
     const base=g.itens.reduce((t,{a})=>t+(a.saldoCorrigido!=null?a.saldoCorrigido:a.valor),0);
