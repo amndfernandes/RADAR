@@ -85,8 +85,9 @@ const CREDITO_OPC = [
 const caiTxt = d => d==null ? '' : ', cai '+creditoTxtCurto(d);
 const creditoTxtCurto = d => d==null ? 'não informado' : d===0 ? 'na hora' : d===1 ? 'em 1 dia útil' : 'em '+d+' dias úteis';
 const creditoMaxTxt = v => v===0 ? 'no mesmo dia do pedido' : v===1 ? 'em até 1 dia útil' : v===999 ? 'sem preferência' : 'em até '+v+' dias úteis';
-const TIPOS = [['caixinha','Caixinhas e cofrinhos'],['cdb','CDBs'],['tesouro','Tesouro Direto'],['lci','LCIs e LCAs']];
-const TIPO_CURTO = {caixinha:'Caixinha', cdb:'CDB', tesouro:'Tesouro Direto', lci:'LCI/LCA'};
+const ehCx = t => t==='caixinha' || t==='conta'; // conta que rende funciona como cofrinho
+const TIPOS = [['caixinha','Caixinhas e cofrinhos'],['conta','Contas que rendem'],['cdb','CDBs'],['tesouro','Tesouro Direto'],['lci','LCIs e LCAs']];
+const TIPO_CURTO = {conta:'Conta que rende', caixinha:'Caixinha', cdb:'CDB', tesouro:'Tesouro Direto', lci:'LCI/LCA'};
 const tipoLabel = o => o.tipoLabel || TIPO_CURTO[o.tipo] || 'Renda fixa';
 const carencia = o => o.carenciaDias!=null ? o.carenciaDias : (o.lockMeses||0)*30;
 const CARENCIA_OPC = [{v:0,label:'A qualquer momento'},{v:90,label:'Em até 3 meses'},{v:365,label:'Em até 1 ano'},{v:99999,label:'Sem preferência'}];
@@ -623,7 +624,7 @@ function telaOferta(){
       '<div><dt>Instituição</dt><dd>'+esc(o.inst)+'</dd></div>'+
       '<div><dt>Aporte mínimo</dt><dd>'+brl(o.min)+(o.tipo==='tesouro'&&o.minimoData?'<span class="min-nota">1% do título no dia '+o.minimoData.split("-").reverse().slice(0,2).join("/")+'. Muda todo dia: confira no <a href="https://www.tesourodireto.com.br/titulos/precos-e-taxas.htm" target="_blank" rel="noopener">site do Tesouro</a>.</span>':'')+'</dd></div>'+
       '<div><dt>Taxa e indexador</dt><dd>'+esc(taxa)+' · '+esc(o.indexador)+'</dd></div>'+
-      (o.tipo==='caixinha'?'<div><dt>Fim de semana</dt><dd>'+(o.rendeFds?'Rende todo dia, inclusive fim de semana e feriado':'Rende só em dias úteis')+'</dd></div>':'')+
+      (ehCx(o.tipo)?'<div><dt>Fim de semana</dt><dd>'+(o.rendeFds?'Rende todo dia, inclusive fim de semana e feriado':'Rende só em dias úteis')+'</dd></div>':'')+
       (o.maximo>0?'<div><dt>Aplicação máxima</dt><dd>'+brl0(o.maximo)+' por pessoa</dd></div>':'')+
       '<div><dt>Condições da taxa</dt><dd>'+esc(o.condicoes)+'</dd></div>'+
       '<div><dt>Validade da oferta</dt><dd>'+esc(o.validade)+'</dd></div>'+
@@ -677,7 +678,7 @@ function novoDraftCart(){ return {escolha:'', outro:false, inst:'', nome:'', tip
 function draftDeOferta(o){
   return {escolha:o.id, outro:false, ofertaId:o.id, inst:o.inst, nome:o.nome, tipo:o.tipo, cor:o.cor, base:o.base, pct:o.pct, taxaFixa:o.taxaFixa,
     promoMeses:o.promoMeses, pctDepois:o.pctDepois, limite:o.limite, pctAcima:o.pctAcima, isentoIR:!!o.isentoIR,
-    taxa: o.base==='CDI' ? o.pct : o.taxaFixa, vencimento:o.tipo==='caixinha'?'':(o.vencimento||''), ir:o.isentoIR?'nao':'sim', valor:null, aplicadoEm:hojeISO(), cumpre:''};
+    taxa: o.base==='CDI' ? o.pct : o.taxaFixa, vencimento:ehCx(o.tipo)?'':(o.vencimento||''), ir:o.isentoIR?'nao':'sim', valor:null, aplicadoEm:hojeISO(), cumpre:''};
 }
 function draftDeAplicacao(a){
   const o=a.ofertaId && S.offers.find(x=>x.id===a.ofertaId);
@@ -687,7 +688,7 @@ function draftDeAplicacao(a){
 function taxaDaAplicacao(a){
   const o=a.ofertaId && S.offers.find(x=>x.id===a.ofertaId);
   // Se a taxa maior tem condição (ex.: R$ 1.000 por mês na conta) e a pessoa não disse que cumpre, conta com a taxa sem condição
-  if(o && o.tipo==='caixinha') return Object.assign({}, a, taxaEfetiva(o, a.cumpreCondicao));
+  if(o && ehCx(o.tipo)) return Object.assign({}, a, taxaEfetiva(o, a.cumpreCondicao));
   return a;
 }
 const taxaAplTxt = a => a.base==='Pre' ? fNum(a.taxaFixa)+'% ao ano' : a.base==='IPCA' ? 'IPCA + '+fNum(a.taxaFixa)+'%' : a.base==='Selic' ? 'Selic'+(a.taxaFixa?' + '+fNum(a.taxaFixa)+'%':'') : fNum(a.pct)+'% do CDI';
@@ -699,7 +700,7 @@ const SALDO_COM_IOF = ['picpay'];
 // Cofrinho sem IR nem IOF até a data (99Pay: "até 31/12/2026, o lucro não tem desconto de IR nem de IOF")
 const ISENTO_ATE = { '99pay': '2026-12-31' };
 const instKey = a => String(a.inst||'').trim().toLowerCase();
-const mostraLiquido = (a, of) => (a.tipo || (of && of.tipo))==='caixinha' && !BANCOS_BRUTO.includes(instKey(a));
+const mostraLiquido = (a, of) => ehCx(a.tipo || (of && of.tipo)) && !BANCOS_BRUTO.includes(instKey(a));
 function calcCarteira(){
   const ref={cdi:CDI, selic:SELIC||CDI, ipca:IPCA||0}, hoje=hojeISO(), usado={}, grupos=new Map();
   S.carteira.slice().sort((a,b)=>a.aplicadoEm<b.aplicadoEm?-1:a.aplicadoEm>b.aplicadoEm?1:0).forEach(a=>{
@@ -780,15 +781,15 @@ function formCart(){
   const ofs=S.offers.slice().sort((a,b)=>(a.inst+a.nome).localeCompare(b.inst+b.nome,'pt-BR'));
   const sel=(id,path,val,opts)=>'<select class="txt" id="'+id+'" data-bind="'+path+'">'+opts.map(([v,l])=>'<option value="'+v+'"'+(String(val)===v?' selected':'')+'>'+l+'</option>').join('')+'</select>';
   const campo=(id,lbl,html,ajuda)=>'<div class="campo"><label for="'+id+'">'+lbl+'</label>'+html+(ajuda?'<p class="nota">'+ajuda+'</p>':'')+'</div>';
-  const pedeTaxa = d.outro || (o && o.tipo!=='caixinha');
+  const pedeTaxa = d.outro || (o && !ehCx(o.tipo));
   return '<div class="alerta-card cart-form"><h3 style="font-size:17px">'+(d.id?'Editar aplicação':'Anotar uma aplicação')+'</h3>'+
     campo('c-of','Onde você colocou?','<select class="txt" id="c-of" data-a-change="cart-oferta"><option value="">Escolha</option>'+ofs.map(x=>'<option value="'+x.id+'"'+(d.escolha===x.id?' selected':'')+'>'+esc(x.inst+' · '+x.nome)+'</option>').join('')+'<option value="outro"'+(d.outro?' selected':'')+'>Outro lugar (não está no Radar)</option></select>')+
     (d.outro ? campo('c-inst','Banco','<input class="txt" id="c-inst" data-bind="app.cartDraft.inst" value="'+esc(d.inst||'')+'" placeholder="Ex.: Banco Inter">')+
       campo('c-nome','Nome','<input class="txt" id="c-nome" data-bind="app.cartDraft.nome" value="'+esc(d.nome||'')+'" placeholder="Ex.: CDB 2 anos">')+
       campo('c-tipo','Tipo',sel('c-tipo','app.cartDraft.tipo',d.tipo,TIPOS.map(([v,l])=>[v,l.replace(/s e /,' / ').replace(/s$/,'')])))+
       campo('c-base','Como rende',sel('c-base','app.cartDraft.base',d.base,[['CDI','% do CDI'],['Pre','Prefixado (% ao ano)'],['IPCA','IPCA + taxa'],['Selic','Selic + taxa']])) : '')+
-    (o && o.tipo==='caixinha' && temCondicao(o) ? campo('c-cumpre','Os '+fNum(o.pct)+'% do CDI têm uma condição: '+esc(String(o.condicoes||'').split(/\.\s/)[0])+'. Você cumpre?',sel('c-cumpre','app.cartDraft.cumpre',d.cumpre||'',[['','Não sei'],['sim','Sim'],['nao','Não']]),'Se não cumprir (ou não souber), o Radar conta com '+fNum(o.pctDepois)+'% do CDI, que é o que rende sem a condição.') : '')+
-    (o && o.tipo==='caixinha' ? '<p class="nota">Rende '+esc(taxaAplTxt(o))+(o.limite?' até '+brl0(o.limite)+' (o que passar rende '+fNum(o.pctAcima??100)+'%)':'')+'. Se a taxa mudar no Radar, a carteira acompanha.</p>' : '')+
+    (o && ehCx(o.tipo) && temCondicao(o) ? campo('c-cumpre','Os '+fNum(o.pct)+'% do CDI têm uma condição: '+esc(String(o.condicoes||'').split(/\.\s/)[0])+'. Você cumpre?',sel('c-cumpre','app.cartDraft.cumpre',d.cumpre||'',[['','Não sei'],['sim','Sim'],['nao','Não']]),'Se não cumprir (ou não souber), o Radar conta com '+fNum(o.pctDepois)+'% do CDI, que é o que rende sem a condição.') : '')+
+    (o && ehCx(o.tipo) ? '<p class="nota">Rende '+esc(taxaAplTxt(o))+(o.limite?' até '+brl0(o.limite)+' (o que passar rende '+fNum(o.pctAcima??100)+'%)':'')+'. Se a taxa mudar no Radar, a carteira acompanha.</p>' : '')+
     (pedeTaxa ? campo('c-taxa','Taxa que você contratou','<input class="txt" id="c-taxa" inputmode="decimal" data-bind="app.cartDraft.taxa" data-num="1" value="'+(d.taxa!=null?String(d.taxa).replace('.',','):'')+'" placeholder="Ex.: 102">','Só o número: 102 se for 102% do CDI, 14 se for 14% ao ano, 7,5 se for IPCA + 7,5%.')+
       campo('c-venc','Vencimento <span style="font-weight:500;color:var(--tinta-2)">(se tiver)</span>','<input class="txt" id="c-venc" type="date" data-bind="app.cartDraft.vencimento" value="'+esc(d.vencimento||'')+'">') : '')+
     (d.outro ? campo('c-ir','Paga IR?',sel('c-ir','app.cartDraft.ir',d.ir,[['sim','Sim'],['nao','Não (LCI, LCA)']])) : '')+
@@ -804,7 +805,7 @@ function salvarCart(){
   if(!d.escolha) return void (S.app.erro='Escolha onde você colocou o dinheiro.');
   if(d.outro && !(d.inst||'').trim()) return void (S.app.erro='Coloque o nome do banco.');
   if(d.outro && !(d.nome||'').trim()) return void (S.app.erro='Dê um nome pra aplicação, tipo "CDB 2 anos".');
-  const pedeTaxa = d.outro || (o && o.tipo!=='caixinha');
+  const pedeTaxa = d.outro || (o && !ehCx(o.tipo));
   if(pedeTaxa && !(d.taxa>=0) && d.base!=='Selic') return void (S.app.erro='Coloque a taxa, só o número.');
   if(!(d.valor>0)) return void (S.app.erro=d.tira?'Coloque quanto você tirou.':'Coloque quanto você colocou.');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(d.aplicadoEm||'') || d.aplicadoEm>hojeISO()) return void (S.app.erro=d.tira?'Coloque a data em que você tirou (hoje ou antes).':'Coloque a data em que você colocou o dinheiro (hoje ou antes).');

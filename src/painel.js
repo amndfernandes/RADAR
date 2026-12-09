@@ -13,7 +13,7 @@ const CAMPOS = [
   ['instituicao', 'Instituição', 'text'],
   ['cor', 'Cor do banco (código, ex.: #820AD1; vazio = cor padrão do banco)', 'text', '#820AD1'],
   ['nome', 'Nome da oferta', 'text'],
-  ['tipo', 'Tipo', 'select', [['caixinha', 'Caixinha / cofrinho'], ['cdb', 'CDB / RDB'], ['tesouro', 'Tesouro Direto'], ['lci', 'LCI / LCA']]],
+  ['tipo', 'Tipo', 'select', [['caixinha', 'Caixinha / cofrinho'], ['conta', 'Conta que rende'], ['cdb', 'CDB / RDB'], ['tesouro', 'Tesouro Direto'], ['lci', 'LCI / LCA']]],
   ['tipo_label', 'Como aparece no app (ex.: Cofrinho, LCA)', 'text'],
   ['minimo', 'Aporte mínimo (R$)', 'num'],
   ['indexador', 'Indexador', 'select', [['CDI', '% do CDI'], ['Selic', 'Selic (+ taxa contratada, se tiver)'], ['Pre', 'Prefixado (taxa fixa ao ano)'], ['IPCA', 'IPCA + taxa de juros contratada (ex.: IPCA + 7,78%)']]],
@@ -47,11 +47,11 @@ const EXTRAS = ['promo_meses', 'pct_depois', 'limite_valor', 'pct_acima', 'aplic
 const MOSTRA = {
   pct: d => ['CDI', 'Selic'].includes(d.indexador),
   taxa_fixa: d => ['Pre', 'IPCA', 'Selic'].includes(d.indexador),
-  so_no_vencimento: d => d.tipo !== 'caixinha',
-  vencimento: d => d.tipo !== 'caixinha',
-  carencia_dias: d => d.tipo !== 'caixinha',
+  so_no_vencimento: d => d.tipo !== 'caixinha' && d.tipo !== 'conta',
+  vencimento: d => d.tipo !== 'caixinha' && d.tipo !== 'conta',
+  carencia_dias: d => d.tipo !== 'caixinha' && d.tipo !== 'conta',
   onde_comprar: d => d.tipo === 'tesouro',
-  rende_fds: d => d.tipo === 'caixinha',
+  rende_fds: d => d.tipo === 'caixinha' || d.tipo === 'conta',
 };
 const OBRIG = ['instituicao', 'nome', 'tipo', 'minimo', 'indexador', 'pct', 'fonte_url'];
 const COMPARAR = { minimo: 'Aporte mínimo', pct: '% do indexador', taxa_fixa: 'Taxa fixa', pct_depois: '% depois da promoção', promo_meses: 'Meses de promoção', limite_valor: 'Teto do rendimento', pct_acima: '% acima do teto', aplicacao_max: 'Aplicação máxima', carencia_dias: 'Carência (dias)', credito_dias: 'Prazo de crédito', vencimento: 'Vencimento', isento_ir: 'Isenção de IR', so_no_vencimento: 'Só no vencimento', onde_comprar: 'Onde comprar' };
