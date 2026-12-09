@@ -532,7 +532,7 @@ function cardOferta(o){
   const destaque = S.app.destaque===o.id;
   return '<button class="oferta'+(destaque?' destaque':'')+'" data-a="abrir-oferta" data-id="'+o.id+'">'+
     '<div class="of-top">'+logo(o.inst, o.cor)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+(ondeCurto(o)?' · '+esc(ondeCurto(o)):'')+'</small><b>'+esc(o.nome)+'</b></div>'+
-    (o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
+    (o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':o.status==='novo'?'<span class="tag tag-novo">Novo</span>':'')+'</div>'+
     (st.ok ? '<div class="rend2"><span>Rendimento líquido estimado em '+mesesTxt(meses)+'</span><b>+'+brl(st.pj.rend)+'</b></div>'+
       '<div class="saldo-linha"><span>Saldo líquido estimado ao fim de&nbsp;'+mesesTxt(meses).replace(' ','&nbsp;')+'</span>'+(simPessoal()?'<b>'+brl(st.pj.final)+'</b>':'<span class="link-sim" data-a="simular-meus" role="button" tabindex="0">Simular com meus valores</span>')+'</div>'+
       (st.pj.fora>0?'<p class="nota" style="margin-top:-6px">'+taxaCardTxt(o)+' Aceita no máximo '+brl0(o.maximo)+' por pessoa. A conta usa só esse valor; os outros '+brl0(st.pj.fora)+' ficam de fora.</p>':(tetoTxt(o)?'<p class="nota" style="margin-top:-6px">'+tetoTxt(o)+'</p>':''))+
@@ -605,7 +605,7 @@ function telaOferta(){
   const sim=simBase(), meses=prazoAtual(), st=situacao(o,meses), pj=st.pj, av=avaliar(o), seg=S.follows.includes(o.id);
   const taxa = taxaTxt(o)+(o.promoMeses?' por '+o.promoMeses+' meses, depois '+o.pctDepois+'% '+baseTxt(o):'')+(o.isentoIR?' · isento de IR':'');
   return '<div class="det-head"><div class="row" style="justify-content:flex-end;min-height:24px">'+
-    (o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':'')+'</div>'+
+    (o.status==='mudou'?'<span class="tag tag-mudou">Mudou</span>':o.status==='novo'?'<span class="tag tag-novo">Novo</span>':'')+'</div>'+
     '<div class="of-top">'+logo(o.inst, o.cor)+'<div class="nm"><small>'+esc(o.inst)+' · '+esc(tipoLabel(o))+(ondeCurto(o)?' · '+esc(ondeCurto(o)):'')+'</small><h1>'+esc(o.nome)+'</h1></div></div>'+
     '<div class="estim">'+(st.ok ? '<div class="est-linha"><p>Rendimento líquido estimado em '+mesesTxt(meses)+'</p><b>+'+brl(pj.rend)+'</b></div>'+
     '<div class="est-linha"><p>Saldo líquido estimado ao fim de '+mesesTxt(meses)+'</p><b class="saldo">'+brl(pj.final)+'</b></div>'+

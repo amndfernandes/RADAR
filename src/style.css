@@ -176,9 +176,12 @@ p{margin:0}
 .of-top .nm small{display:block;color:var(--tinta-2);font-size:12px}
 .of-top .nm b{display:block;font-size:15px;line-height:1.2}
 .tag{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border-radius:6px;white-space:nowrap}
-.tag-novo{background:none;color:#1E9E63;padding:3px 0}
+.tag-novo,.tag-mudou{background:none;padding:2px 0;font-size:10px;letter-spacing:.08em;display:inline-flex;align-items:center;gap:5px}
+.tag-novo::before,.tag-mudou::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.tag-novo{color:#1E9E63}
 .det-head .tag-novo{color:#8FE3B5}
-.tag-mudou{background:var(--lilas-2);color:#2C1F66}
+.tag-mudou{color:#6B4FD8}
+.det-head .tag-mudou{color:#CBBEFF}
 .tag-ficticio{background:var(--alerta-bg);color:#7A3E06}
 .rend{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
 .rend b{font-family:var(--f-disp);font-size:24px;color:var(--verde-ok);font-variant-numeric:tabular-nums}
