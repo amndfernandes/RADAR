@@ -923,7 +923,7 @@ render._tela='';
 const TOUR = [
   ['.grp', 'Prazo da comparação', 'Escolha por quanto tempo quer comparar. Os rendimentos de todos os cards mudam junto.'],
   ['.exp-sim', 'Seus valores', 'Aqui você coloca quanto tem pra começar e quanto guarda por mês. A simulação usa esses números.'],
-  ['.exp-tabs', 'Três tipos de renda fixa', 'As opções ficam separadas em abas: Cofrinhos, CDBs e outros, e Contas que rendem. Toque numa aba pra ver só aquele tipo.'],
+  ['.exp-tabs', 'Escolha a categoria', 'As opções ficam separadas em abas: Cofrinhos, CDBs e outros (como Tesouro Direto, LCI e LCA) e Contas que rendem. Toque numa aba pra ver só aquela categoria.'],
   ['.btn-filtro', 'Filtrar', 'Filtre por tipo, banco, liquidez diária e proteção do FGC.'],
   ['.oferta', 'Cada card é uma opção', 'Mostra quanto rende no prazo escolhido. Toque pra ver os detalhes, seguir ou anotar na sua carteira.'],
   ['[data-a=tab][data-v=carteira]', 'Carteira', 'Anote onde você colocou dinheiro e acompanhe quanto rendeu, dia a dia.'],
